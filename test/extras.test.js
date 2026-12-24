@@ -13,6 +13,13 @@ test('tasks can be added and finished, from chat tools too', async () => {
   assert.strictEqual(todos.length, 0);
 });
 
+test('holiday outfit only fills an empty slot in late December', () => {
+  assert.strictEqual(extras.outfit('none', new Date(2026, 11, 25), true), 'santa');
+  assert.strictEqual(extras.outfit('bow', new Date(2026, 11, 25), true), 'bow');
+  assert.strictEqual(extras.outfit('none', new Date(2026, 11, 25), false), 'none');
+  assert.strictEqual(extras.outfit('none', new Date(2027, 0, 2), true), 'none');
+});
+
 test('levels rise and copied text is marked as material', () => {
   assert.deepStrictEqual([0, 19, 20, 80].map(extras.levelFor), [1, 1, 2, 3]);
   assert.match(extras.clipPrompt('khmer', 'hi'), /[\u1780-\u17FF]/);

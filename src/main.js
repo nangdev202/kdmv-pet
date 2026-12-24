@@ -44,6 +44,7 @@ let data = {
   size: 1,
   kind: 'sprout',
   follow: false,
+  festive: true,
   quiet: false,
   autoSleep: true,
   breakMinutes: 50,
@@ -123,7 +124,7 @@ const sendState = () => send('state', {
   threeD: data.threeD,
   activity: data.activity,
   theme: data.theme,
-  accessory: data.accessory,
+  accessory: extras.outfit(data.accessory, new Date(), data.festive),
   sleeping,
   food,
   kind: data.kind,
@@ -699,6 +700,9 @@ function everyMinute() {
 
 // ---- menu ----
 
+// Run from source, Windows has to start Electron and tell it where the app is.
+const loginItem = () => ({ path: process.execPath, args: app.isPackaged ? [] : [`"${app.getAppPath()}"`] });
+
 function menu() {
   return Menu.buildFromTemplate([
     { label: `Chat with ${data.petName}`, accelerator: CHAT_SHORTCUT, click: openChat },
@@ -727,7 +731,19 @@ function menu() {
     },
     { label: 'Pet', submenu: choices('kind', { sprout: 'Sprout', cat: 'Cat', bunny: 'Bunny', bear: 'Bear' }) },
     { label: 'Colour', submenu: choices('theme', { mint: 'Mint', sakura: 'Sakura pink', sky: 'Sky blue', honey: 'Honey', grape: 'Grape' }) },
-    { label: 'Accessory (3D)', submenu: choices('accessory', { none: 'None', bow: 'Bow', glasses: 'Glasses', hat: 'Party hat', headphones: 'Headphones' }) },
+    {
+      label: 'Accessory (3D)',
+      submenu: [
+        ...choices('accessory', { none: 'None', bow: 'Bow', glasses: 'Glasses', hat: 'Party hat', headphones: 'Headphones', crown: 'Crown', wizard: 'Wizard hat' })
+          .map((item, i) => {
+            const need = extras.REWARDS[['none', 'bow', 'glasses', 'hat', 'headphones', 'crown', 'wizard'][i]];
+            if (!need || extras.levelFor(data.xp) >= need) return item;
+            return { ...item, label: `${item.label} (reach level ${need})`, enabled: false };
+          }),
+        { type: 'separator' },
+        { label: 'Holiday outfits', type: 'checkbox', checked: data.festive, click: (item) => { data.festive = item.checked; save(); sendState(); } },
+      ],
+    },
     {
       label: '3D look',
       type: 'checkbox',
@@ -770,9 +786,8 @@ function menu() {
     {
       label: 'Start with Windows',
       type: 'checkbox',
-      visible: app.isPackaged,
-      checked: app.getLoginItemSettings().openAtLogin,
-      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }),
+      checked: app.getLoginItemSettings(loginItem()).openAtLogin,
+      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, ...loginItem() }),
     },
     { type: 'separator' },
     { label: `Hide or show ${data.petName}`, accelerator: HIDE_SHORTCUT, click: toggleHidden },

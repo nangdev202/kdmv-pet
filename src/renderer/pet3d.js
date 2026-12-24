@@ -355,6 +355,34 @@ outlined(mesh(new THREE.ConeGeometry(0.4, 0.75, 28), capCloth, nightcap, 0, 0.34
 outlined(mesh(new THREE.TorusGeometry(0.37, 0.07, 10, 32).rotateX(Math.PI / 2), toon(0xffffff), nightcap, 0, 0.02, 0), 0.02);
 outlined(mesh(new THREE.SphereGeometry(0.12, 16, 12), toon(0xffffff), nightcap, 0, 0.75, 0), 0.025);
 
+const santa = accessory('santa', body);
+santa.position.set(-0.3, 1.4, 0.08);
+santa.rotation.z = 0.5;
+const red2 = toon(0xe0444f);
+const fur = toon(0xffffff);
+outlined(mesh(new THREE.ConeGeometry(0.42, 0.72, 28), red2, santa, 0, 0.34, 0), 0.028);
+outlined(mesh(new THREE.TorusGeometry(0.39, 0.085, 10, 32).rotateX(Math.PI / 2), fur, santa, 0, 0.02, 0), 0.02);
+outlined(mesh(new THREE.SphereGeometry(0.13, 16, 12), fur, santa, 0, 0.73, 0), 0.025);
+
+const crown = accessory('crown', body);
+crown.position.set(0, 1.55, 0.25);
+crown.rotation.x = 0.15;
+const gold = toon(0xffcc33);
+outlined(mesh(new THREE.CylinderGeometry(0.33, 0.3, 0.16, 28), gold, crown, 0, 0.04, 0), 0.025);
+for (let i = 0; i < 5; i++) {
+  const angle = (i / 5) * Math.PI * 2;
+  outlined(mesh(new THREE.ConeGeometry(0.09, 0.22, 12), gold, crown, Math.sin(angle) * 0.26, 0.22, Math.cos(angle) * 0.26), 0.018);
+}
+mesh(new THREE.SphereGeometry(0.06, 12, 8), toon(0xe0444f), crown, 0, 0.04, 0.33);
+
+const wizard = accessory('wizard', body);
+wizard.position.set(-0.22, 1.44, 0.05);
+wizard.rotation.z = 0.28;
+const night = toon(0x3d3a8c);
+outlined(mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.05, 32), night, wizard), 0.022);
+outlined(mesh(new THREE.ConeGeometry(0.33, 0.7, 28), night, wizard, 0, 0.36, 0), 0.028);
+mesh(new THREE.SphereGeometry(0.065, 12, 8), gold, wizard, 0.04, 0.28, 0.25);
+
 let styleKey = '';
 function applyStyle() {
   const { theme = 'mint', accessory: worn = 'none', kind = 'sprout' } = creature.dataset;
@@ -627,7 +655,7 @@ function animate(now) {
   });
   // Nightcap on for sleeping; it takes the party hat's or bow's place.
   nightcap.visible = asleep;
-  for (const name of ['hat', 'bow']) accessories[name].visible = !asleep && creature.dataset.accessory === name;
+  for (const name of ['hat', 'bow', 'santa', 'crown', 'wizard']) accessories[name].visible = !asleep && creature.dataset.accessory === name;
   show(extras.heart, has('love', 'shy'), (s) => s.position.set(1.05, 1.6 + wave(t, 1.2) * 0.1, 0.5));
   show(extras.sparkle, has('happy', 'excited', 'wink'), (s, i) => {
     s.position.set(i ? 1.25 : -1.25, (i ? 1.3 : 1.65) + wave(t + i * 0.5, 1.6) * 0.1, 0.3);

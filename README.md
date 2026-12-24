@@ -73,6 +73,10 @@ The right-click menu has **Size** and **Quiet mode** (no sounds, speech or chatt
 
 **Pet** in the right-click menu switches between Sprout, Cat, Bunny and Bear. Flick the pet to throw it; a hard hit makes it dizzy. **Follow my mouse** makes it trot after the cursor.
 
+## Outfits and startup
+
+Rub the mouse back and forth over the pet to stroke it. A Santa hat appears in late December (turn off **Holiday outfits** under Accessory). A crown unlocks at friendship level 3 and a wizard hat at level 5. **Start with Windows** is in the right-click menu.
+
 ## Controls
 
 | Do this | What happens |

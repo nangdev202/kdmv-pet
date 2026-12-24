@@ -409,6 +409,24 @@ creature.addEventListener('pointerup', release);
 creature.addEventListener('pointercancel', release);
 creature.addEventListener('lostpointercapture', release);
 
+// Rubbing the mouse back and forth over the pet, without clicking, is petting too.
+let stroke = { x: 0, way: 0, turns: [], last: 0 };
+window.addEventListener('pointermove', (event) => {
+  if (press || !onSolid(event.clientX, event.clientY) || !event.target.closest?.('#creature')) return;
+  const moved = event.clientX - stroke.x;
+  if (Math.abs(moved) < 8) return;
+  const way = Math.sign(moved);
+  const now = Date.now();
+  if (stroke.way && way !== stroke.way) stroke.turns = [...stroke.turns.filter((at) => now - at < 1500), now];
+  stroke.way = way;
+  stroke.x = event.clientX;
+  if (stroke.turns.length >= 4 && now - stroke.last > 5000) {
+    stroke.last = now;
+    stroke.turns = [];
+    window.pet.care('pet');
+  }
+});
+
 creature.addEventListener('dblclick', () => setChat(panel.hidden));
 window.addEventListener('contextmenu', (event) => {
   event.preventDefault();
