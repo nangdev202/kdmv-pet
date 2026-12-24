@@ -1,0 +1,1137 @@
+const { app, BrowserWindow, Menu, clipboard, Tray, Notification, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, shell } = require('electron');
+const { execFile, spawn } = require('node:child_process');
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const brain = require('./brain');
+const ai = require('./ai');
+const tools = require('./tools');
+const kiri = require('./kiri');
+const voxcpm = require('./voxcpm');
+const { createMonitor } = require('./alerts');
+const extras = require('./extras');
+const { glide, fly, ACTIVITY } = require('./motion');
+
+const BASE_WIDTH = 340;
+const BASE_HEIGHT = 580;
+let WIDTH = BASE_WIDTH; // the window grows and shrinks with the chosen pet size
+let HEIGHT = BASE_HEIGHT;
+const HIDE_SHORTCUT = 'CommandOrControl+Alt+H';
+const FRAME_MS = 16;
+const CHAT_SHORTCUT = 'CommandOrControl+Alt+P';
+const TALK_SHORTCUT = 'CommandOrControl+Alt+V';
+const KEY_PAGE = 'https://www.kiritts.com/dashboard/api';
+const LANGUAGES = { 'km-KH': 'Khmer', 'en-US': 'English', '': 'Auto-detect' };
+
+let win;
+let tray;
+let dataFile;
+let data = {
+  petName: 'Mochi',
+  model: 'qwen3.5:4b',
+  walking: true,
+  threeD: true,
+  activity: 'calm',
+  todos: [],
+  powerNap: true,
+  drainMinutes: 3,
+  napLength: '15-30', // seconds
+  eyes: false,
+  today: {},
+  xp: 0,
+  theme: 'mint',
+  accessory: 'none',
+  size: 1,
+  kind: 'sprout',
+  follow: false,
+  quiet: false,
+  autoSleep: true,
+  breakMinutes: 50,
+  waterMinutes: 60,
+  sound: true,
+  provider: 'auto', // local first; or 'ollama', 'gemini', 'openai', 'openrouter'
+  cloudModels: {},
+  apiKeys: {},
+  pcAlerts: true,
+  speakReplies: true,
+  engine: 'standard', // or 'voxcpm' for the local VoxCPM2 voice
+  voice: 'Maly',
+  language: 'km-KH',
+  kiriKey: '',
+  stats: brain.freshStats(),
+  reminders: [],
+  savedAt: Date.now(),
+};
+let history = [];
+let models = [];
+let voices = [];
+const cloudLists = {};
+let sleeping = false;
+let sleepReason = null; // 'manual', 'away' (nobody at the PC) or 'power' (run down)
+let lastPower = Date.now();
+let napFill = 20; // how long the current nap takes to recharge
+let food = 'onigiri';
+let eyeMinutes = 0;
+let focus = null; // { until, kind: 'focus' | 'break' }
+let hasBattery = false;
+let battery = null; // { level, charging }, reported by the window
+let cpu = 0;
+let cpuSample = null;
+const monitor = createMonitor();
+let chatOpen = false;
+let busy = false;
+
+// Window position is tracked here: reading it back from Windows drifts on scaled displays.
+const pos = { x: 0, y: 0 };
+let drag = null;
+let velocity = { x: 0, y: 0 }; // while flying
+let dragTrail = []; // recent cursor places, to tell how hard it was thrown
+let heading = 0; // walk direction last told to the window
+let running = false;
+let speed = 0;
+let lastFrame = 0;
+let placed = '';
+let walkTarget = null;
+let nextWalkAt = Date.now() + 8000;
+
+function load() {
+  dataFile = path.join(app.getPath('userData'), 'pet.json');
+  try {
+    data = { ...data, ...JSON.parse(fs.readFileSync(dataFile, 'utf8')) };
+    // Time passed while closed, capped so the pet is not starving after a holiday.
+    const minutes = Math.min(120, (Date.now() - data.savedAt) / 60000);
+    data.stats = brain.tick(data.stats, minutes, true);
+  } catch {
+    // First run.
+  }
+}
+
+function save() {
+  data.savedAt = Date.now();
+  fs.writeFileSync(dataFile, JSON.stringify(data, null, 2));
+}
+
+const send = (channel, payload) => {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+};
+
+const sendState = () => send('state', {
+  petName: data.petName,
+  model: data.model,
+  stats: data.stats,
+  mood: brain.mood(data.stats),
+  threeD: data.threeD,
+  activity: data.activity,
+  theme: data.theme,
+  accessory: data.accessory,
+  sleeping,
+  food,
+  kind: data.kind,
+});
+
+const reminders = {
+  add(minutes, text) {
+    data.reminders.push({ at: Date.now() + minutes * 60000, text });
+    save();
+  },
+  list: () => data.reminders,
+  alarm(clock, text, daily) {
+    const at = extras.nextTime(clock);
+    if (!at) return false;
+    data.reminders.push({ at, text, ...(daily && { clock }) });
+    save();
+    return true;
+  },
+};
+
+// Counts for today's summary, started afresh each day.
+function count(key, amount = 1) {
+  const date = new Date().toDateString();
+  if (data.today.date !== date) data.today = { date };
+  data.today[key] = (data.today[key] || 0) + amount;
+}
+
+function todaySummary() {
+  count('pets', 0);
+  const { pets = 0, naps = 0, tasks = 0, focus = 0 } = data.today;
+  return `📅 Today: ${focus} focus min, ${tasks} tasks done, ${pets} cuddles, ${naps} power naps.`;
+}
+
+// Any attention from the user fills the power right up.
+function touch() {
+  data.stats.energy = 100;
+}
+
+// Called every second: run down when left alone, recharge while asleep.
+function runPower() {
+  const now = Date.now();
+  const seconds = Math.min(5, (now - lastPower) / 1000);
+  lastPower = now;
+  const inUse = chatOpen || busy || Boolean(drag);
+  if (sleeping || !inUse) {
+    data.stats.energy = brain.power(data.stats.energy, seconds, {
+      asleep: sleeping, drainSeconds: data.drainMinutes * 60, fillSeconds: napFill,
+    });
+  }
+  if (!data.powerNap) {
+    if (!sleeping) touch();
+    else if (sleepReason === 'power') setSleeping(false);
+  } else if (!sleeping && !inUse && data.stats.energy <= 0) {
+    count('naps');
+    setSleeping(true, 'power');
+  } else if (sleepReason === 'power' && data.stats.energy >= 100) {
+    setSleeping(false);
+    send('react', 'stretching');
+  }
+  sendState();
+}
+
+function earn(what) {
+  const before = extras.levelFor(data.xp);
+  data.xp += extras.XP[what];
+  const level = extras.levelFor(data.xp);
+  save();
+  if (level > before) {
+    announce(`🎉 Friendship level ${level}! Thank you for looking after me.`);
+    send('react', 'dancing');
+  }
+}
+
+const todos = {
+  add(text) {
+    const added = extras.addTodo(data.todos, text);
+    if (added) save();
+    return added;
+  },
+  finish(text) {
+    const done = extras.finishTodo(data.todos, text);
+    if (done) count('tasks');
+    if (done) earn('task');
+    return done;
+  },
+  list: () => data.todos,
+};
+
+const env = {
+  rename(name) {
+    const clean = String(name || '').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').trim().slice(0, 20);
+    if (!clean) return '';
+    data.petName = clean;
+    save();
+    sendState();
+    return clean;
+  },
+  todos,
+  reminders,
+  openUrl: (url) => shell.openExternal(url),
+  launch(target) {
+    if (typeof target === 'string') return shell.openExternal(target);
+    return new Promise((resolve, reject) => {
+      const child = spawn(target[0], target.slice(1), { detached: true, stdio: 'ignore' });
+      child.once('error', reject);
+      child.once('spawn', () => {
+        child.unref();
+        resolve();
+      });
+    });
+  },
+};
+
+function setSleeping(value, reason = 'manual') {
+  sleeping = value;
+  sleepReason = value ? reason : null;
+  if (value) napFill = extras.napSeconds(data.napLength);
+  walkTarget = null;
+  send('walk', 0);
+  sendState();
+}
+
+let lastPetXp = 0;
+
+function care(action) {
+  if (sleeping) setSleeping(false);
+  // Petting over and over earns only now and then.
+  if (action !== 'pet' || Date.now() - lastPetXp > 10000) {
+    if (action === 'pet') lastPetXp = Date.now();
+    if (action === 'pet') count('pets');
+    earn(action);
+  }
+  touch();
+  data.stats = brain.act(data.stats, action);
+  send('react', action);
+  sendState();
+  save();
+}
+
+function toggleHidden() {
+  if (win.isVisible()) {
+    drag = null;
+    win.hide();
+  } else win.showInactive();
+}
+
+// Changes the pet's size by zooming the page and resizing the window to match.
+function applySize() {
+  const size = [0.8, 1, 1.25].includes(data.size) ? data.size : 1;
+  const bottom = pos.y + HEIGHT;
+  const centre = pos.x + WIDTH / 2;
+  WIDTH = Math.round(BASE_WIDTH * size);
+  HEIGHT = Math.round(BASE_HEIGHT * size);
+  pos.x = centre - WIDTH / 2;
+  pos.y = bottom - HEIGHT;
+  walkTarget = null;
+  placed = '';
+  win.webContents.setZoomFactor(size);
+  place();
+}
+
+function openChat() {
+  if (sleeping) setSleeping(false);
+  touch();
+  walkTarget = null;
+  send('walk', 0);
+  win.show();
+  win.focus();
+  send('open-chat');
+}
+
+// ---- voice ----
+
+// Keys are stored encrypted with the Windows account's own protection.
+function unlock(stored) {
+  if (!stored) return '';
+  try {
+    return safeStorage.decryptString(Buffer.from(stored, 'base64'));
+  } catch {
+    return '';
+  }
+}
+const lock = (key) => safeStorage.encryptString(key).toString('base64');
+const kiriKey = () => unlock(data.kiriKey);
+const apiKey = (provider) => unlock(data.apiKeys[provider]);
+
+async function refreshVoices() {
+  const key = kiriKey();
+  if (!key || voices.length) return;
+  try {
+    voices = await kiri.voices(key);
+  } catch (error) {
+    console.warn(error.message);
+  }
+}
+
+// Loading the model takes a while, so start before the first reply needs it.
+function warmVoice() {
+  if (data.engine === 'voxcpm' && data.speakReplies && voxcpm.installed()) {
+    voxcpm.start().catch((error) => console.warn(error.message));
+  }
+}
+
+function listen() {
+  openChat();
+  send('listen');
+}
+
+function helperMenu() {
+  const toggle = (label, key) => ({
+    label,
+    type: 'checkbox',
+    checked: data[key],
+    click: (item) => {
+      data[key] = item.checked;
+      save();
+      send('badge', badgeText());
+    },
+  });
+  return [
+    {
+      label: 'Alert me in',
+      submenu: [1, 3, 5, 10, 15, 30, 60].map((minutes) => ({ label: `${minutes} min`, click: () => quickTimer(minutes) })),
+    },
+    {
+      label: 'Power',
+      submenu: [
+        {
+          label: 'Power nap when run down',
+          type: 'checkbox',
+          checked: data.powerNap,
+          click: (item) => { data.powerNap = item.checked; save(); },
+        },
+        { label: 'Runs out after', submenu: choices('drainMinutes', { 1: '1 minute', 3: '3 minutes', 10: '10 minutes', 30: '30 minutes' }) },
+        { label: 'Nap lasts', submenu: choices('napLength', { '15-30': '15 to 30 seconds', 60: '1 minute', 120: '2 minutes' }) },
+      ],
+    },
+    { label: 'Today', click: () => announce(todaySummary(), true) },
+    {
+      label: 'Quiet mode (no chatter or sounds)',
+      type: 'checkbox',
+      checked: data.quiet,
+      click: (item) => { data.quiet = item.checked; save(); },
+    },
+    {
+      label: 'Open',
+      submenu: Object.entries(tools.APPS).map(([name, target]) => ({
+        label: name[0].toUpperCase() + name.slice(1),
+        click: () => env.launch(target).catch((error) => announce(`I could not open it: ${error.message}`)),
+      })),
+    },
+    {
+      label: 'To-do list',
+      submenu: data.todos.length
+        ? data.todos.map((todo) => ({ label: `Done: ${todo.text.slice(0, 50)}`, click: () => { todos.finish(todo.text); send('react', 'excited'); } }))
+        : [{ label: 'Empty. Ask me in chat to add something.', enabled: false }],
+    },
+    {
+      label: 'Focus timer',
+      submenu: focus
+        ? [{ label: 'Stop', click: () => { focus = null; send('badge', badgeText()); } }]
+        : [15, 25, 50].map((minutes) => ({ label: `${minutes} minutes`, click: () => startFocus('focus', minutes) })),
+    },
+    {
+      label: 'Reminders',
+      submenu: data.reminders.length
+        ? data.reminders.map((reminder) => ({
+          label: `Cancel: ${reminder.clock ? '🔁 ' : ''}${reminder.text.slice(0, 40)} (${new Date(reminder.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`,
+          click: () => {
+            data.reminders = data.reminders.filter((r) => r !== reminder);
+            save();
+          },
+        }))
+        : [{ label: 'None. Ask me in chat to set one.', enabled: false }],
+    },
+    {
+      label: 'Alerts and sleep',
+      submenu: [
+        toggle('Sleep when I am away', 'autoSleep'),
+        toggle('Battery and memory alerts', 'pcAlerts'),
+        toggle('Chime sound', 'sound'),
+        toggle('Eye rest reminder (20 min)', 'eyes'),
+        { label: 'Break reminder', submenu: choices('breakMinutes', { 0: 'Off', 25: 'Every 25 min', 50: 'Every 50 min', 90: 'Every 90 min' }) },
+        { label: 'Water reminder', submenu: choices('waterMinutes', { 0: 'Off', 30: 'Every 30 min', 60: 'Every 60 min', 120: 'Every 2 hours' }) },
+      ],
+    },
+  ];
+}
+
+function voiceMenu() {
+  const set = (key, value) => {
+    data[key] = value;
+    save();
+  };
+  return [
+    { label: `Talk to ${data.petName}`, accelerator: TALK_SHORTCUT, click: listen },
+    { label: 'Speak replies', type: 'checkbox', checked: data.speakReplies, click: (item) => set('speakReplies', item.checked) },
+    {
+      label: 'I speak',
+      submenu: Object.entries(LANGUAGES).map(([code, label]) => (
+        { label, type: 'radio', checked: data.language === code, click: () => set('language', code) }
+      )),
+    },
+    {
+      label: 'Voice engine',
+      submenu: [
+        { label: 'KiriTTS / Windows', type: 'radio', checked: data.engine !== 'voxcpm', click: () => { set('engine', 'standard'); voxcpm.stop(); } },
+        {
+          label: voxcpm.installed() ? 'VoxCPM2 (on this PC)' : 'VoxCPM2 (not installed)',
+          type: 'radio',
+          enabled: voxcpm.installed(),
+          checked: data.engine === 'voxcpm',
+          click: () => { set('engine', 'voxcpm'); warmVoice(); },
+        },
+      ],
+    },
+    {
+      label: 'KiriTTS voice',
+      enabled: voices.length > 0 && data.engine !== 'voxcpm',
+      submenu: voices.map((name) => (
+        { label: name, type: 'radio', checked: data.voice === name, click: () => set('voice', name) }
+      )),
+    },
+  ];
+}
+
+// ---- movement ----
+
+const workAreaFor = (point) => screen.getDisplayNearestPoint(point).workArea;
+const floorArea = () => workAreaFor({ x: Math.round(pos.x + WIDTH / 2), y: Math.round(pos.y + HEIGHT / 2) });
+
+function place() {
+  // Only move the window when it would land on a different pixel.
+  const spot = `${Math.round(pos.x)},${Math.round(pos.y)}`;
+  if (spot === placed) return;
+  placed = spot;
+  win.setBounds({ x: Math.round(pos.x), y: Math.round(pos.y), width: WIDTH, height: HEIGHT });
+}
+
+function frame() {
+  if (!win || win.isDestroyed()) return;
+  // Move by the time that really passed, so a late frame does not cause a stutter.
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  if (drag) {
+    speed = 0;
+    const cursor = screen.getCursorScreenPoint();
+    dragTrail = [...dragTrail.filter((p) => now - p.at < 100), { x: cursor.x, y: cursor.y, at: now }];
+    pos.x = cursor.x - drag.dx;
+    pos.y = cursor.y - drag.dy;
+    place();
+    return;
+  }
+
+  const area = floorArea();
+  const floor = area.y + area.height - HEIGHT;
+  if (pos.y < floor - 0.5 || velocity.x || velocity.y) {
+    const walls = {
+      min: area.x - 80 * data.size,
+      max: area.x + area.width - WIDTH + 80 * data.size,
+      floor,
+      ceiling: area.y - HEIGHT + 200 * data.size,
+    };
+    const next = fly({ x: pos.x, y: pos.y, vx: velocity.x, vy: velocity.y }, walls, dt);
+    pos.x = next.x;
+    pos.y = next.y;
+    velocity = { x: next.vx, y: next.vy };
+    place();
+    if (next.impact > 1300) send('react', 'dizzy');
+    else if (next.resting) send('react', 'land');
+    return;
+  }
+  if (pos.y !== floor) {
+    pos.y = floor;
+    place();
+  }
+  if (data.follow) followMouse(area);
+
+  if (walkTarget !== null) {
+    const step = glide(pos.x, speed, walkTarget, running, dt);
+    pos.x = step.x;
+    speed = step.speed;
+    place();
+    if (step.arrived) {
+      walkTarget = null;
+      heading = 0;
+      send('walk', 0);
+    }
+  } else {
+    speed = 0;
+    if (data.walking && !data.follow && !focus && !sleeping && !chatOpen && !busy && Date.now() > nextWalkAt) {
+      startMoving(data.stats.energy > 50 && Math.random() < ACTIVITY[data.activity].run);
+    }
+  }
+}
+
+// Trots after the cursor, and runs when it is far behind.
+function followMouse(area) {
+  if (sleeping || chatOpen || busy || focus) return;
+  const cursor = screen.getCursorScreenPoint();
+  const goal = Math.max(area.x - 80 * data.size, Math.min(area.x + area.width - WIDTH + 80 * data.size, cursor.x - WIDTH / 2));
+  const distance = Math.abs(goal - pos.x);
+  // Once close it waits, so it does not twitch under the pointer.
+  if (walkTarget === null && distance < 140 * data.size) return;
+  walkTarget = goal;
+  running = distance > 500 || (running && distance > 200);
+  const next = Math.sign(goal - pos.x) * (running ? 2 : 1);
+  if (next !== heading) {
+    heading = next;
+    send('walk', next);
+  }
+}
+
+// Picks a spot along the taskbar and goes there.
+function startMoving(run) {
+  const area = floorArea();
+  // The pet sits in the middle of the window, so let the empty sides hang off screen.
+  const min = area.x - 80 * data.size;
+  const max = area.x + area.width - WIDTH + 80 * data.size;
+  let target = pos.x + (Math.random() - 0.5) * (run ? 1400 : 600);
+  // Running into a wall looks silly, so head the other way instead.
+  if (target < min || target > max) target = 2 * pos.x - target;
+  walkTarget = Math.max(min, Math.min(max, target));
+  running = run;
+  const [least, most] = ACTIVITY[data.activity].walk;
+  nextWalkAt = Date.now() + (least + Math.random() * (most - least)) * 1000;
+  send('walk', Math.sign(walkTarget - pos.x) * (run ? 2 : 1));
+}
+
+function trick(name) {
+  if (sleeping) setSleeping(false);
+  touch();
+  if (name === 'running') startMoving(true);
+  else send('react', name);
+}
+
+function lookAtCursor() {
+  if (!win || win.isDestroyed()) return;
+  const cursor = screen.getCursorScreenPoint();
+  send('look', { x: cursor.x - (pos.x + WIDTH / 2), y: cursor.y - (pos.y + HEIGHT - 90 * data.size) });
+}
+
+// ---- the PC ----
+
+function findBattery() {
+  execFile('powershell.exe', ['-NoProfile', '-Command', '@(Get-CimInstance Win32_Battery).Count'], { windowsHide: true },
+    (_error, output) => { hasBattery = Number(output) > 0; });
+}
+
+function cpuPercent() {
+  const total = os.cpus().reduce((sum, { times }) => {
+    const all = times.user + times.nice + times.sys + times.idle + times.irq;
+    return { all: sum.all + all, idle: sum.idle + times.idle };
+  }, { all: 0, idle: 0 });
+  if (cpuSample && total.all > cpuSample.all) {
+    cpu = Math.round(100 * (1 - (total.idle - cpuSample.idle) / (total.all - cpuSample.all)));
+  }
+  cpuSample = total;
+  return cpu;
+}
+
+const memoryUsed = () => 1 - os.freemem() / os.totalmem();
+
+function badgeText() {
+  const parts = [];
+  if (focus) {
+    const left = Math.max(0, Math.ceil((focus.until - Date.now()) / 1000));
+    parts.push(`${focus.kind === 'focus' ? '🍅' : '☕'} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+  }
+  const next = Math.min(...data.reminders.map((r) => r.at));
+  if (next - Date.now() < 3600000) {
+    const left = Math.max(0, Math.ceil((next - Date.now()) / 1000));
+    parts.push(`⏰ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+  }
+  {
+    if (sleepReason === 'power') parts.push(`💤 ${Math.ceil((100 - data.stats.energy) / 100 * napFill)}s`);
+    parts.push(`⚡ ${Math.round(data.stats.energy)}%`);
+    parts.push(`💚 Lv ${extras.levelFor(data.xp)}`);
+    if (data.todos.length) parts.push(`📝 ${data.todos.length}`);
+    if (hasBattery && battery) parts.push(`${battery.charging ? '🔌' : '🔋'} ${battery.level}%`);
+    parts.push(`CPU ${cpu}%`, `RAM ${Math.round(memoryUsed() * 100)}%`);
+    parts.push(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  }
+  // Lines may break between items, never inside one.
+  return parts.map((part) => part.replace(/\s/g, '\u00a0')).join('\u00a0\u00b7 ');
+}
+
+function announce(text, notify = false, snooze = '') {
+  // Quiet mode and hiding: only things that matter get through.
+  const important = notify || Boolean(snooze);
+  if (!important && (data.quiet || !win.isVisible())) return;
+  win.showInactive();
+  send('alert', { text, snooze, sound: !data.quiet && data.sound && important, quiet: data.quiet });
+  if (notify && Notification.isSupported()) new Notification({ title: data.petName, body: text }).show();
+}
+
+function startFocus(kind, minutes) {
+  focus = { kind, minutes, until: Date.now() + minutes * 60000 };
+  if (sleeping) setSleeping(false);
+  walkTarget = null;
+  send('walk', 0);
+  announce(kind === 'focus' ? `🍅 Focus time: ${minutes} minutes. I'll stay quiet.` : `☕ Break time: ${minutes} minutes.`);
+}
+
+function checkPc() {
+  cpuPercent();
+  const events = monitor({
+    idleSeconds: powerMonitor.getSystemIdleTime(),
+    hour: new Date().getHours(),
+    battery: hasBattery ? battery : null,
+    memory: memoryUsed(),
+    focus: focus?.kind === 'focus',
+    settings: data.quiet ? { ...data, breakMinutes: 0, waterMinutes: 0 } : data,
+  });
+  // Eye rest: every 20 minutes at the screen, look away for 20 seconds.
+  if (powerMonitor.getSystemIdleTime() >= 120) eyeMinutes = 0;
+  else eyeMinutes += 5 / 60;
+  if (data.eyes && !data.quiet && !focus && eyeMinutes >= 20) {
+    eyeMinutes = 0;
+    announce('👀 Rest your eyes: look at something far away for 20 seconds.');
+  }
+  for (const event of events) {
+    if (event.type === 'sleep' && !sleeping) {
+      setSleeping(true, 'away');
+    } else if (event.type === 'wake' && sleepReason === 'away') {
+      setSleeping(false);
+      announce('👋 Welcome back!');
+    } else if (event.type === 'say') {
+      announce(event.text, event.notify);
+    }
+  }
+}
+
+// ---- time ----
+
+function everySecond() {
+  runPower();
+  if (focus && Date.now() >= focus.until) {
+    const finished = focus.kind;
+    const focus_minutes = focus.minutes;
+    focus = null;
+    if (finished === 'focus') {
+      count('focus', focus_minutes);
+      earn('focus');
+      startFocus('break', 5);
+      announce('🎉 Focus done! Take a 5 minute break.', true);
+    } else {
+      announce('⏰ Break is over. Ready when you are!', true);
+    }
+  }
+  const status = badgeText();
+  send('badge', status);
+  tray?.setToolTip(`${data.petName}\n${status}`.slice(0, 127));
+
+  const due = data.reminders.filter((r) => r.at <= Date.now());
+  if (!due.length) return;
+  // Daily alarms come back tomorrow.
+  data.reminders = data.reminders.filter((r) => r.at > Date.now())
+    .concat(due.filter((r) => r.clock).map((r) => ({ ...r, at: extras.nextTime(r.clock) })));
+  save();
+  if (sleeping) setSleeping(false);
+  for (const reminder of due) {
+    announce(`⏰ ${reminder.text}`, true, reminder.text);
+  }
+}
+
+function everyMinute() {
+  data.stats = brain.tick(data.stats, 1, sleeping);
+  sendState();
+  save();
+}
+
+// ---- menu ----
+
+function menu() {
+  return Menu.buildFromTemplate([
+    { label: `Chat with ${data.petName}`, accelerator: CHAT_SHORTCUT, click: openChat },
+    { type: 'separator' },
+    {
+      label: 'Feed',
+      submenu: Object.entries({ onigiri: '🍙 Rice ball', apple: '🍎 Apple', cake: '🍰 Cake', tea: '🍵 Tea' })
+        .map(([name, label]) => ({ label, click: () => { food = name; care('feed'); } })),
+    },
+    { label: 'Play', click: () => { care('play'); trick('running'); } },
+    {
+      label: 'Do a trick',
+      submenu: Object.entries({ running: 'Run', dancing: 'Dance', jumping: 'Jump', spinning: 'Spin', wink: 'Wink and wave', stretching: 'Stretch', yawning: 'Yawn', shy: 'Be shy', crying: 'Cry', dizzy: 'Get dizzy' })
+        .map(([name, label]) => ({ label, click: () => trick(name) })),
+    },
+    { label: sleeping ? 'Wake up' : 'Sleep', click: () => setSleeping(!sleeping) },
+    { type: 'separator' },
+    {
+      label: 'Size',
+      submenu: Object.entries({ 0.8: 'Small', 1: 'Normal', 1.25: 'Large' }).map(([value, label]) => ({
+        label,
+        type: 'radio',
+        checked: data.size === Number(value),
+        click: () => { data.size = Number(value); save(); applySize(); },
+      })),
+    },
+    { label: 'Pet', submenu: choices('kind', { sprout: 'Sprout', cat: 'Cat', bunny: 'Bunny', bear: 'Bear' }) },
+    { label: 'Colour', submenu: choices('theme', { mint: 'Mint', sakura: 'Sakura pink', sky: 'Sky blue', honey: 'Honey', grape: 'Grape' }) },
+    { label: 'Accessory (3D)', submenu: choices('accessory', { none: 'None', bow: 'Bow', glasses: 'Glasses', hat: 'Party hat', headphones: 'Headphones' }) },
+    {
+      label: '3D look',
+      type: 'checkbox',
+      checked: data.threeD,
+      click: (item) => {
+        data.threeD = item.checked;
+        save();
+        sendState();
+      },
+    },
+    { label: 'Activity', submenu: choices('activity', { calm: 'Calm', normal: 'Normal', lively: 'Lively' }) },
+    {
+      label: 'Follow my mouse',
+      type: 'checkbox',
+      checked: data.follow,
+      click: (item) => {
+        data.follow = item.checked;
+        walkTarget = null;
+        heading = 0;
+        send('walk', 0);
+        save();
+      },
+    },
+    {
+      label: 'Walk around',
+      type: 'checkbox',
+      checked: data.walking,
+      click: (item) => {
+        data.walking = item.checked;
+        walkTarget = null;
+        send('walk', 0);
+        save();
+      },
+    },
+    ...helperMenu(),
+    { type: 'separator' },
+    ...voiceMenu(),
+    { type: 'separator' },
+    ...brainMenu(),
+    {
+      label: 'Start with Windows',
+      type: 'checkbox',
+      visible: app.isPackaged,
+      checked: app.getLoginItemSettings().openAtLogin,
+      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }),
+    },
+    { type: 'separator' },
+    { label: `Hide or show ${data.petName}`, accelerator: HIDE_SHORTCUT, click: toggleHidden },
+    { label: 'Quit', click: () => app.quit() },
+  ]);
+}
+
+async function refreshModels() {
+  try {
+    models = await ai.listModels();
+    const local = models.find((m) => !m.includes('cloud'));
+    if (!models.includes(data.model) && local) data.model = local;
+  } catch {
+    models = [];
+  }
+}
+
+async function showMenu() {
+  await Promise.all([refreshModels(), refreshVoices(), ...Object.keys(ai.CLOUD).map(refreshCloud)]);
+  menu().popup({ window: win });
+}
+
+// Small models write poor Khmer, so use a local Gemma for Khmer messages if there is one.
+function modelFor(message) {
+  if (!kiri.hasKhmer(message)) return data.model;
+  return models.find((m) => m.startsWith('gemma4') && !m.includes('cloud')) || data.model;
+}
+
+// A menu of choices for one saved style setting.
+function choices(key, options) {
+  return Object.entries(options).map(([text, label]) => {
+    const value = typeof data[key] === 'number' ? Number(text) : text;
+    return {
+    label,
+    type: 'radio',
+    checked: data[key] === value,
+    click: () => {
+      data[key] = value;
+      save();
+      sendState();
+    },
+    };
+  });
+}
+
+function quickTimer(minutes, text) {
+  const what = String(text || '').trim().slice(0, 200) || `${minutes} minute timer`;
+  reminders.add(minutes, what);
+  announce(`⏱️ OK! I will alert you in ${minutes} min.`);
+}
+
+// Local first: Ollama, then any online service that has a key.
+function brains() {
+  const online = Object.keys(ai.CLOUD).filter((p) => apiKey(p));
+  if (data.provider === 'auto') return ['ollama', ...online.slice(0, 1)];
+  return [data.provider];
+}
+
+async function refreshCloud(provider) {
+  const key = apiKey(provider);
+  if (!key || cloudLists[provider]?.length) return;
+  try {
+    cloudLists[provider] = await ai.listCloudModels(provider, key);
+    if (!cloudLists[provider].includes(data.cloudModels[provider])) data.cloudModels[provider] = cloudLists[provider][0];
+    save();
+  } catch (error) {
+    console.warn(error.message);
+  }
+}
+
+function brainMenu() {
+  const set = (change) => () => {
+    change();
+    save();
+    sendState();
+  };
+  const brain = (value, label, enabled = true) => ({
+    label, enabled, type: 'radio', checked: data.provider === value, click: set(() => { data.provider = value; }),
+  });
+  return [
+    {
+      label: 'AI brain',
+      submenu: [
+        brain('auto', 'Local first, online only if it fails'),
+        brain('ollama', 'Local only (Ollama)'),
+        ...Object.entries(ai.CLOUD).map(([id, c]) => brain(id, apiKey(id) ? `${c.label} (online)` : `${c.label} (add a key first)`, Boolean(apiKey(id)))),
+      ],
+    },
+    {
+      label: 'Local model',
+      submenu: models.length
+        ? models.map((name) => ({
+          label: name.includes('cloud') ? `${name} (runs online)` : name,
+          type: 'radio',
+          checked: name === data.model,
+          click: set(() => { data.model = name; }),
+        }))
+        : [{ label: 'Ollama is not running', enabled: false }],
+    },
+    ...Object.entries(ai.CLOUD).filter(([id]) => cloudLists[id]?.length).map(([id, c]) => ({
+      label: `${c.label} model`,
+      submenu: cloudLists[id].map((name) => ({
+        label: name, type: 'radio', checked: data.cloudModels[id] === name, click: set(() => { data.cloudModels[id] = name; }),
+      })),
+    })),
+    { label: 'API keys…', click: () => { openChat(); send('open-key'); } },
+  ];
+}
+
+// ---- messages from the window ----
+
+ipcMain.on('ready', sendState);
+ipcMain.on('menu', showMenu);
+ipcMain.on('battery', (_event, value) => {
+  battery = { level: Math.round(Number(value.level) * 100), charging: Boolean(value.charging) };
+});
+ipcMain.on('care', (_event, action) => care(action));
+ipcMain.on('chat-open', (_event, open) => {
+  chatOpen = open;
+  if (open) {
+    walkTarget = null;
+    send('walk', 0);
+  }
+});
+ipcMain.on('ignore-mouse', (_event, ignore) => win.setIgnoreMouseEvents(ignore, { forward: true }));
+ipcMain.on('drag', (_event, on) => {
+  if (on) {
+    if (sleeping) setSleeping(false);
+    touch();
+    const cursor = screen.getCursorScreenPoint();
+    drag = { dx: cursor.x - pos.x, dy: cursor.y - pos.y };
+    dragTrail = [];
+    velocity = { x: 0, y: 0 };
+    heading = 0;
+    walkTarget = null;
+    send('walk', 0);
+  } else {
+    // A quick flick throws it.
+    const [first, last] = [dragTrail[0], dragTrail.at(-1)];
+    if (drag && first && last.at - first.at > 20) {
+      const seconds = (last.at - first.at) / 1000;
+      const limit = (v) => Math.max(-2500, Math.min(2500, v));
+      const thrown = { x: limit((last.x - first.x) / seconds), y: limit((last.y - first.y) / seconds) };
+      if (Math.hypot(thrown.x, thrown.y) > 600) velocity = thrown;
+    }
+    drag = null;
+    nextWalkAt = Date.now() + 8000;
+  }
+});
+
+async function respond(message, { providers = brains(), remember = true } = {}) {
+  if (busy) return { emotion: 'surprised', text: 'One thing at a time, please!' };
+  busy = true;
+  const question = { role: 'user', content: String(message).slice(0, 4500) };
+  // A copied-text job stands alone: no memory and no tools.
+  const messages = remember ? history : [];
+  messages.push(question);
+  const problems = [];
+  try {
+    for (const provider of providers) {
+      try {
+        let model;
+        if (provider === 'ollama') {
+          models = await ai.ensureOllama();
+          model = modelFor(String(message));
+        } else {
+          await refreshCloud(provider);
+          model = data.cloudModels[provider];
+        }
+        const reply = await ai.chat({
+          provider,
+          model,
+          key: apiKey(provider),
+          petName: data.petName,
+          stats: data.stats,
+          history: messages,
+          useTools: remember,
+          env,
+          onText: (partial) => send('partial', partial),
+        });
+        // Keep the tag in history, or the model stops using it after a few turns.
+        if (remember) {
+          history.push({ role: 'assistant', content: `[${reply.emotion || 'idle'}] ${reply.text}` });
+          history = history.slice(-20);
+        }
+        data.stats = brain.act(data.stats, 'pet');
+        sendState();
+        // Say so when the question went online because the local AI failed.
+        const note = problems.length ? `(Local AI failed, so I asked ${ai.CLOUD[provider].label}.)` : '';
+        return { ...reply, note };
+      } catch (error) {
+        console.error(error);
+        problems.push(`${provider === 'ollama' ? 'Ollama' : ai.CLOUD[provider].label}: ${error.message}`);
+        if (error.acted) break;
+      }
+    }
+    messages.pop();
+    return { emotion: 'sad', text: `I can't reach my brain. ${problems.join(' | ').slice(0, 300)}` };
+  } finally {
+    busy = false;
+  }
+}
+
+ipcMain.handle('chat', (_event, message) => respond(message));
+
+ipcMain.handle('clip', (_event, kind) => {
+  if (!Object.hasOwn(extras.CLIP_TASKS, kind)) return { emotion: 'sad', text: 'I do not know that job.' };
+  const text = clipboard.readText().trim();
+  if (!text) return { emotion: 'curious', text: 'Copy some text first, then press the button again.' };
+  // Copied text may be private: with local-first it never falls back to an online service.
+  const providers = data.provider === 'auto' ? ['ollama'] : [data.provider];
+  return respond(extras.clipPrompt(kind, text), { providers, remember: false });
+});
+
+ipcMain.on('add-task', (_event, text) => {
+  if (todos.add(text)) announce('📝 Added to your list.');
+});
+
+// Returns {audio} from KiriTTS, {local: text} for the Windows voice, or nothing.
+ipcMain.handle('speak', async (_event, text) => {
+  const clean = kiri.speakable(text);
+  if (!data.speakReplies || !clean) return {};
+  if (data.engine === 'voxcpm') {
+    try {
+      return { audio: await voxcpm.speak(clean), type: 'audio/wav' };
+    } catch (error) {
+      console.warn(error.message);
+      return { error: error.message };
+    }
+  }
+  const key = kiriKey();
+  if (!key) return kiri.hasKhmer(clean) ? {} : { local: clean };
+  try {
+    return { audio: await kiri.speak(key, clean, data.voice) };
+  } catch (error) {
+    console.warn(error.message);
+    return { error: error.message };
+  }
+});
+
+ipcMain.handle('transcribe', async (_event, wav) => {
+  const key = kiriKey();
+  if (!key) return { needKey: true };
+  try {
+    return { text: await kiri.transcribe(key, wav, data.language) };
+  } catch (error) {
+    console.warn(error.message);
+    return { error: error.message };
+  }
+});
+
+ipcMain.handle('save-key', async (_event, service, value) => {
+  if (service !== 'kiri' && !Object.hasOwn(ai.CLOUD, service)) return 'Unknown service.';
+  const key = String(value).trim();
+  if (!key) {
+    if (service === 'kiri') {
+      data.kiriKey = '';
+      voices = [];
+    } else {
+      delete data.apiKeys[service];
+      delete cloudLists[service];
+      if (data.provider === service) data.provider = 'auto';
+    }
+    save();
+    return 'Key removed.';
+  }
+  if (!safeStorage.isEncryptionAvailable()) return 'Windows cannot encrypt the key, so I did not save it.';
+  try {
+    if (service === 'kiri') voices = await kiri.voices(key);
+    else cloudLists[service] = await ai.listCloudModels(service, key);
+  } catch (error) {
+    return `That key did not work. ${error.message}`;
+  }
+  if (service === 'kiri') {
+    data.kiriKey = lock(key);
+    if (voices.length && !voices.includes(data.voice)) data.voice = voices[0];
+  } else {
+    data.apiKeys[service] = lock(key);
+    data.cloudModels[service] = cloudLists[service][0];
+  }
+  save();
+  return service === 'kiri' ? 'Key saved. I can talk and listen now!' : `Key saved. ${ai.CLOUD[service].label} is ready as a backup brain.`;
+});
+
+ipcMain.on('open-key-page', (_event, service) => shell.openExternal(ai.CLOUD[service]?.keyPage || KEY_PAGE));
+ipcMain.on('timer', (_event, minutes, text) => {
+  if (minutes > 0 && minutes <= 1440) quickTimer(minutes, text);
+});
+
+// ---- start ----
+
+function createWindow() {
+  const area = screen.getPrimaryDisplay().workArea;
+  pos.x = area.x + area.width - WIDTH - 40;
+  pos.y = area.y + area.height - HEIGHT;
+
+  win = new BrowserWindow({
+    x: Math.round(pos.x),
+    y: Math.round(pos.y),
+    width: WIDTH,
+    height: HEIGHT,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => win?.show());
+  app.whenReady().then(async () => {
+    app.setAppUserModelId('KdmvPets');
+    load();
+    touch(); // Mochi starts the day with full power.
+    // The only permission the window needs is the microphone.
+    session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) => allow(permission === 'media'));
+    createWindow();
+    win.webContents.once('did-finish-load', applySize);
+    win.webContents.once('did-finish-load', () => setTimeout(
+      () => send('alert', { text: extras.greeting(new Date().getHours(), data.petName, data.todos.length) }), 1500,
+    ));
+
+    const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
+    tray = new Tray(icon);
+    tray.setToolTip('KdmvPets');
+    tray.on('click', openChat);
+    tray.on('right-click', async () => {
+      await refreshModels();
+      tray.popUpContextMenu(menu());
+    });
+
+    if (!globalShortcut.register(CHAT_SHORTCUT, openChat)) console.warn(`${CHAT_SHORTCUT} is taken by another app`);
+    if (!globalShortcut.register(TALK_SHORTCUT, listen)) console.warn(`${TALK_SHORTCUT} is taken by another app`);
+    if (!globalShortcut.register(HIDE_SHORTCUT, toggleHidden)) console.warn(`${HIDE_SHORTCUT} is taken by another app`);
+    await refreshModels();
+    warmVoice();
+
+    setInterval(frame, FRAME_MS);
+    setInterval(lookAtCursor, 100);
+    setInterval(everySecond, 1000);
+    setInterval(everyMinute, 60000);
+    findBattery();
+    cpuPercent();
+    setInterval(checkPc, 5000);
+  });
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
+    voxcpm.stop();
+    if (dataFile) save();
+  });
+  app.on('window-all-closed', () => app.quit());
+}

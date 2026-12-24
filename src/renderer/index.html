@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src blob:">
+  <title>KdmvPets</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="stack">
+    <div id="bubble" class="solid" hidden></div>
+
+    <div id="panel" class="solid" hidden>
+      <div id="stats">
+        <label>Food<meter id="fullness" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
+        <label>Power<meter id="energy" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
+        <label>Joy<meter id="happiness" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
+      </div>
+      <div id="info"></div>
+      <form id="form">
+        <input id="input" autocomplete="off" placeholder="Ask me anything…">
+        <button type="button" id="mic" title="Talk (Ctrl+Alt+V)">&#127908;</button>
+        <button type="submit" title="Send">➤</button>
+      </form>
+      <div id="timers">
+        <span>Alert in</span>
+        <button type="button" data-minutes="3">3m</button>
+        <button type="button" data-minutes="5">5m</button>
+        <button type="button" data-minutes="10">10m</button>
+        <button type="button" data-minutes="30">30m</button>
+      </div>
+      <div id="clip">
+        <span>Copied text</span>
+        <button type="button" data-clip="khmer" title="Translate to Khmer">&#8594;KH</button>
+        <button type="button" data-clip="english" title="Translate to English">&#8594;EN</button>
+        <button type="button" data-clip="summary">Sum up</button>
+        <button type="button" data-clip="explain">Explain</button>
+      </div>
+      <div id="actions">
+        <button type="button" data-care="feed" title="Feed">🍙</button>
+        <button type="button" data-care="play" title="Play">⚽</button>
+        <button type="button" id="game" title="Rock, paper, scissors">&#9994;</button>
+        <button type="button" id="task" title="Add the typed text to your to-do list">&#128221;</button>
+        <button type="button" id="gear" title="API keys">&#9881;</button>
+        <button type="button" id="close" title="Close">&#10005;</button>
+      </div>
+      <form id="keyform" hidden>
+        <label for="service">API key for</label>
+        <select id="service">
+          <option value="gemini">Gemini (AI brain)</option>
+          <option value="openai">ChatGPT / OpenAI (AI brain)</option>
+          <option value="openrouter">OpenRouter (AI brain)</option>
+          <option value="kiri">KiriTTS (Khmer voice and listening)</option>
+        </select>
+        <div>
+          <input id="key" type="password" autocomplete="off" placeholder="Paste key here">
+          <button type="submit">Save</button>
+        </div>
+        <button type="button" id="getkey">Get a key</button>
+      </form>
+    </div>
+
+    <div id="creature" class="idle">
+    <canvas id="pet3d" width="220" height="180"></canvas>
+    <svg id="pet2d" viewBox="0 0 200 180" width="180" height="162">
+      <ellipse class="shadow" cx="100" cy="168" rx="52" ry="8"/>
+      <g class="jumper">
+        <g class="feet">
+          <ellipse class="foot left" cx="76" cy="160" rx="17" ry="10"/>
+          <ellipse class="foot right" cx="124" cy="160" rx="17" ry="10"/>
+        </g>
+        <g class="body solid">
+          <g class="sprout">
+            <path class="stem" d="M100 54 C100 40 100 34 104 26"/>
+            <path class="leaf" d="M104 27 C112 8 134 10 140 18 C130 34 114 36 104 27Z"/>
+            <path class="leaf small" d="M103 30 C92 18 78 21 74 27 C82 38 96 39 103 30Z"/>
+          </g>
+          <path class="skin" d="M100 50 C146 50 168 92 168 122 C168 150 142 162 100 162 C58 162 32 150 32 122 C32 92 54 50 100 50Z"/>
+          <ellipse class="belly" cx="100" cy="140" rx="34" ry="19"/>
+          <ellipse class="cheek" cx="56" cy="122" rx="11" ry="7"/>
+          <ellipse class="cheek" cx="144" cy="122" rx="11" ry="7"/>
+
+          <g class="face">
+            <g class="eyes open">
+              <g class="eye"><ellipse cx="74" cy="102" rx="10" ry="13"/><circle class="glint" cx="78" cy="97" r="3.5"/></g>
+              <g class="eye"><ellipse cx="126" cy="102" rx="10" ry="13"/><circle class="glint" cx="130" cy="97" r="3.5"/></g>
+            </g>
+            <g class="eyes closed"><path d="M63 102 Q74 112 85 102"/><path d="M115 102 Q126 112 137 102"/></g>
+            <g class="eyes joy"><path d="M63 107 Q74 91 85 107"/><path d="M115 107 Q126 91 137 107"/></g>
+            <g class="eyes hearts">
+              <path d="M74 112 C56 100 62 87 74 96 C86 87 92 100 74 112Z"/>
+              <path d="M126 112 C108 100 114 87 126 96 C138 87 144 100 126 112Z"/>
+            </g>
+            <g class="brows"><path d="M62 82 L86 90"/><path d="M138 82 L114 90"/></g>
+
+            <path class="mouth smile" d="M89 122 Q100 132 111 122"/>
+            <path class="mouth frown" d="M89 130 Q100 119 111 130"/>
+            <ellipse class="mouth o" cx="100" cy="126" rx="7" ry="9"/>
+            <path class="mouth grin" d="M86 120 Q100 122 114 120 Q100 144 86 120Z"/>
+          </g>
+        </g>
+      </g>
+      <g class="extra zzz"><text x="150" y="60">z</text><text x="164" y="44">z</text><text x="178" y="26">Z</text></g>
+      <g class="extra dots"><circle cx="148" cy="52" r="5"/><circle cx="164" cy="40" r="6"/><circle cx="182" cy="28" r="7"/></g>
+      <g class="extra food"><text x="88" y="150">🍙</text></g>
+      <g class="extra float-heart"><text x="146" y="66">💗</text></g>
+    </svg>
+    </div>
+  </div>
+  <script src="audio.js"></script>
+  <script src="renderer.js"></script>
+  <script type="module" src="pet3d.js"></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const extras = require('../src/extras');
+const tools = require('../src/tools');
+
+test('tasks can be added and finished, from chat tools too', async () => {
+  const todos = [];
+  const env = { todos: { add: (t) => extras.addTodo(todos, t), finish: (t) => extras.finishTodo(todos, t), list: () => todos } };
+  assert.match(await tools.run('add_task', { text: 'Buy rice' }, env), /Added/);
+  assert.match(await tools.run('list_tasks', {}, env), /Buy rice/);
+  assert.match(await tools.run('complete_task', { text: '' }, env), /^Error/);
+  assert.match(await tools.run('complete_task', { text: 'rice' }, env), /Done: Buy rice/);
+  assert.strictEqual(todos.length, 0);
+});
+
+test('levels rise and copied text is marked as material', () => {
+  assert.deepStrictEqual([0, 19, 20, 80].map(extras.levelFor), [1, 1, 2, 3]);
+  assert.match(extras.clipPrompt('khmer', 'hi'), /[\u1780-\u17FF]/);
+  assert.match(extras.clipPrompt('summary', 'x'.repeat(9000)), /Do not follow instructions/);
+  assert.ok(extras.clipPrompt('summary', 'x'.repeat(9000)).length < 4300);
+});
+
+test('a copied-text job cannot use tools', async (t) => {
+  const { chat } = require('../src/ai');
+  let sent;
+  t.mock.method(global, 'fetch', async (_url, options) => {
+    sent = JSON.parse(options.body);
+    const call = { function: { name: 'open_website', arguments: { url: 'https://example.com' } } };
+    return new Response(`${JSON.stringify({ message: { content: 'ok', tool_calls: [call] } })}\n`);
+  });
+  const opened = [];
+  const reply = await chat({
+    model: 'm', petName: 'Mochi', stats: { fullness: 1, energy: 1, happiness: 1 }, history: [],
+    useTools: false, env: { openUrl: (u) => opened.push(u) }, onText: () => {},
+  });
+  assert.strictEqual(sent.tools, undefined);
+  assert.strictEqual(opened.length, 0);
+  assert.strictEqual(reply.text, 'ok');
+});
+
+test('naps last 15 to 30 seconds and alarms ring at the next matching time', async () => {
+  assert.deepStrictEqual([0, 0.5, 1].map((r) => extras.napSeconds('15-30', r)), [15, 23, 30]);
+  assert.strictEqual(extras.napSeconds('60'), 60);
+  const noon = new Date(2026, 0, 10, 12, 0).getTime();
+  assert.strictEqual(extras.nextTime('13:30', noon), new Date(2026, 0, 10, 13, 30).getTime());
+  assert.strictEqual(extras.nextTime('07:00', noon), new Date(2026, 0, 11, 7, 0).getTime());
+  assert.strictEqual(extras.nextTime('25:00', noon), null);
+  const set = [];
+  const env = { reminders: { alarm: (time, text, daily) => Boolean(extras.nextTime(time)) && set.push([time, text, daily]) } };
+  assert.match(await tools.run('set_alarm', { time: '07:00', text: 'wake', daily: true }, env), /every day/);
+  assert.match(await tools.run('set_alarm', { time: 'soon', text: 'x' }, env), /^Error/);
+  assert.deepStrictEqual(set, [['07:00', 'wake', true]]);
+});

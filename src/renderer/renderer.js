@@ -1,0 +1,428 @@
+const $ = (id) => document.getElementById(id);
+const THEMES = {
+  mint: { skin: '#b4ecce', belly: '#f1fff6', limb: '#8fd6b1', leaf: '#6cc24a', vein: '#3f8f36', iris: '#4f8f86' },
+  sakura: { skin: '#ffc4d6', belly: '#fff3f6', limb: '#f7a1bb', leaf: '#86cc62', vein: '#4f9440', iris: '#9a5a86' },
+  sky: { skin: '#b6dcff', belly: '#f2f9ff', limb: '#8fc2f5', leaf: '#5fc7a6', vein: '#31907a', iris: '#4a6fb5' },
+  honey: { skin: '#ffe19a', belly: '#fffaec', limb: '#f5c766', leaf: '#8fc44a', vein: '#5b8d2c', iris: '#96682f' },
+  grape: { skin: '#d9c6ff', belly: '#f8f4ff', limb: '#bba2f2', leaf: '#77c96a', vein: '#468f43', iris: '#6c55a8' },
+};
+const creature = $('creature');
+const bubble = $('bubble');
+const panel = $('panel');
+const input = $('input');
+const face = creature.querySelector('.face');
+let threeD = false;
+
+let mood = 'idle';
+let sleeping = false;
+let petName = 'Mochi';
+let reaction = null; // short-lived emotion that overrides the mood
+let reactionTimer;
+let bubbleTimer;
+let talkTimer;
+let thinking = false;
+let walking = false;
+let running = false;
+// The flat drawing has fewer faces, so new moods borrow the closest one.
+const FLAT = {
+  excited: 'happy', dancing: 'happy', jumping: 'happy', spinning: 'happy', wink: 'happy', stretching: 'happy',
+  yawning: 'sleepy', crying: 'sad', dizzy: 'surprised', shy: 'love', curious: 'surprised',
+};
+let press = null; // pointer is down on the pet
+let landing = false;
+let answering = false;
+let listening = false;
+let speaking = false;
+let speechId = 0; // newer speech replaces older
+
+function render() {
+  let look = sleeping ? 'sleeping' : mood;
+  if (reaction) look = reaction;
+  if (thinking) look = 'thinking';
+  if (press?.dragging) look = 'dragged';
+  const classes = [threeD && window.pet3dReady ? look : FLAT[look] || look];
+  if (walking && !press?.dragging) classes.push('walking');
+  if (running && !press?.dragging) classes.push('running');
+  if (landing) classes.push('landing');
+  if (talkTimer || speaking) classes.push('talking');
+  if (listening) classes.push('listening');
+  // Fall back to the drawing if 3D could not start.
+  if (threeD && window.pet3dReady) classes.push('three');
+  creature.setAttribute('class', classes.join(' '));
+}
+
+function react(emotion, ms = 3000) {
+  clearTimeout(reactionTimer);
+  reaction = emotion;
+  reactionTimer = setTimeout(() => {
+    reaction = null;
+    render();
+  }, ms);
+  render();
+}
+
+function talk(ms) {
+  clearTimeout(talkTimer);
+  talkTimer = setTimeout(() => {
+    talkTimer = null;
+    render();
+  }, ms);
+  render();
+}
+
+function say(text, ms = Math.min(30000, 4000 + text.length * 60)) {
+  clearTimeout(bubbleTimer);
+  bubble.textContent = text;
+  bubble.hidden = !text;
+  bubble.scrollTop = bubble.scrollHeight;
+  if (ms) bubbleTimer = setTimeout(() => { bubble.hidden = true; }, ms);
+}
+
+function setChat(open) {
+  if (!open) {
+    voiceIO.stopRecording();
+    hush();
+  }
+  panel.hidden = !open;
+  window.pet.chatOpen(open);
+  if (open) input.focus();
+}
+
+function hush() {
+  speechId++;
+  speaking = false;
+  voiceIO.stopPlaying();
+  render();
+}
+
+async function speak(text) {
+  hush();
+  const id = speechId;
+  const result = await window.pet.speak(text);
+  if (id !== speechId) return;
+  if (result.error) return say(`${text}\n\n(No voice: ${result.error})`);
+  if (!result.audio && !result.local) return talk(Math.min(4000, text.length * 40));
+  speaking = true;
+  render();
+  await (result.audio ? voiceIO.play(result.audio, result.type) : voiceIO.speakLocal(result.local));
+  if (id !== speechId) return;
+  speaking = false;
+  render();
+}
+
+function showKeyForm() {
+  $('keyform').hidden = false;
+  panel.classList.add('keys');
+  $('key').focus();
+}
+
+const send = (message) => message && ask(() => window.pet.chat(message));
+
+async function ask(request) {
+  if (answering) return;
+  hush();
+  answering = true;
+  thinking = true;
+  say('Hmm…', 0);
+  render();
+  const reply = await request();
+  answering = false;
+  thinking = false;
+  say([reply.text || 'Done!', reply.note].filter(Boolean).join('\n\n'));
+  react(reply.emotion || 'happy', 5000);
+  speak(reply.text || 'Done!');
+}
+
+$('form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (answering) return;
+  const message = input.value.trim();
+  input.value = '';
+  send(message);
+});
+
+// Press once to talk; press again, or just stop talking, to send.
+async function listen() {
+  if (listening) return voiceIO.stopRecording();
+  if (answering) return;
+  hush();
+  listening = true;
+  $('mic').classList.add('on');
+  say(`${petName} is listening…`, 0);
+  render();
+  try {
+    const wav = await voiceIO.record();
+    listening = false;
+    render();
+    if (!wav) return say("I didn't hear anything.");
+    say('Writing that down…', 0);
+    const result = await window.pet.transcribe(wav);
+    if (result.needKey) {
+      showKeyForm();
+      return say('I need a KiriTTS API key to understand speech.');
+    }
+    if (result.error) return say(`I couldn't hear that. ${result.error}`);
+    if (!result.text) return say("I didn't catch that.");
+    await send(result.text);
+  } catch (error) {
+    console.error(error);
+    say(`I can't use the microphone. ${error.message}`);
+  } finally {
+    listening = false;
+    $('mic').classList.remove('on');
+    render();
+  }
+}
+
+$('mic').addEventListener('click', listen);
+$('gear').addEventListener('click', () => {
+  if ($('keyform').hidden) showKeyForm();
+  else {
+    $('keyform').hidden = true;
+    panel.classList.remove('keys');
+  }
+});
+$('getkey').addEventListener('click', () => window.pet.openKeyPage($('service').value));
+for (const button of document.querySelectorAll('[data-minutes]')) {
+  button.addEventListener('click', () => {
+    window.pet.timer(Number(button.dataset.minutes), input.value);
+    input.value = '';
+  });
+}
+$('keyform').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const key = $('key').value;
+  $('key').value = '';
+  say('Checking…', 0);
+  const message = await window.pet.saveKey($('service').value, key);
+  say(message);
+  if (message.startsWith('Key ')) {
+    $('keyform').hidden = true;
+    panel.classList.remove('keys');
+  }
+});
+
+for (const button of document.querySelectorAll('[data-clip]')) {
+  button.addEventListener('click', () => ask(() => window.pet.clip(button.dataset.clip)));
+}
+$('task').addEventListener('click', () => {
+  if (!input.value.trim()) return say('Type a task in the box first, then press 📝.');
+  window.pet.addTask(input.value);
+  input.value = '';
+});
+
+const HANDS = ['✊', '✋', '✌️'];
+$('game').addEventListener('click', () => {
+  say('Rock, paper, scissors! Your move:', 30000);
+  bubble.appendChild(document.createElement('br'));
+  HANDS.forEach((hand, mine) => alertButton(hand, () => {
+    const theirs = Math.floor(Math.random() * 3);
+    const result = (mine - theirs + 3) % 3; // 0 draw, 1 you win, 2 Mochi wins
+    say(`${HANDS[mine]} against ${HANDS[theirs]}: ${['A draw!', 'You win!', 'I win!'][result]}`, 6000);
+    react(['wink', 'crying', 'dancing'][result], 2500);
+    window.pet.care('game');
+  }));
+});
+
+window.pet.on('listen', () => { if (!listening) listen(); });
+window.pet.on('open-key', showKeyForm);
+
+window.pet.on('partial', ({ text }) => {
+  if (!answering || !text) return;
+  thinking = false;
+  say(text, 0);
+  talk(400);
+});
+
+window.pet.on('state', (state) => {
+  ({ mood, sleeping, petName, threeD } = state);
+  Object.assign(creature.dataset, { theme: state.theme, accessory: state.accessory, food: state.food, kind: state.kind });
+  if (state.activity !== activity) {
+    activity = state.activity;
+    planFidget();
+  }
+  for (const part of ['skin', 'belly', 'limb', 'leaf']) {
+    creature.style.setProperty(`--${part}`, (THEMES[state.theme] || THEMES.mint)[part]);
+  }
+  input.placeholder = `Ask ${petName} anything…`;
+  for (const key of ['fullness', 'energy', 'happiness']) $(key).value = state.stats[key];
+  render();
+});
+
+window.pet.on('walk', (direction) => {
+  walking = direction !== 0;
+  running = Math.abs(direction) === 2;
+  creature.dataset.direction = Math.sign(direction);
+  render();
+});
+
+window.pet.on('look', ({ x, y }) => {
+  const distance = Math.hypot(x, y) || 1;
+  const reach = Math.min(1, distance / 200);
+  window.petLook = { x: (x / distance) * reach, y: (y / distance) * reach };
+  face.setAttribute('transform', `translate(${(x / distance) * 7 * reach} ${(y / distance) * 5 * reach})`);
+});
+
+const TRICKS = {
+  dancing: 6000, jumping: 3300, spinning: 1400, wink: 2000, yawning: 2500, stretching: 2200,
+  curious: 3000, excited: 3000, crying: 4000, dizzy: 3500, shy: 3000,
+};
+let petted = [];
+
+// When nothing else is going on, Mochi amuses itself.
+const FIDGET_SECONDS = { calm: [35, 80], normal: [18, 35], lively: [8, 16] };
+let activity = 'calm';
+let lastPick = '';
+let fidgetTimer;
+
+function planFidget() {
+  const [least, most] = FIDGET_SECONDS[activity] || FIDGET_SECONDS.calm;
+  clearTimeout(fidgetTimer);
+  fidgetTimer = setTimeout(fidget, (least + Math.random() * (most - least)) * 1000);
+}
+
+function fidget() {
+  planFidget();
+  if (reaction || sleeping || walking || answering || listening || speaking || press || !panel.hidden) return;
+  const choices = mood === 'sleepy' ? ['yawning', 'yawning', 'stretching']
+    : mood === 'sad' || mood === 'hungry' ? ['curious', 'crying']
+      : ['wink', 'wink', 'curious', 'curious', 'curious', 'stretching', 'stretching', 'yawning', 'jumping', 'excited', 'dancing', 'spinning'];
+  const fresh = choices.filter((c) => c !== lastPick);
+  const pool = fresh.length ? fresh : choices;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  lastPick = pick;
+  react(pick, TRICKS[pick]);
+}
+planFidget();
+
+window.pet.on('react', (what) => {
+  if (what === 'feed') {
+    react('eating', 2500);
+    say('Nom nom!', 2500);
+  } else if (what === 'play') {
+    react('happy', 3000);
+    say('Wheee!', 2500);
+  } else if (what === 'pet') {
+    // Lots of petting makes Mochi bashful.
+    petted = [...petted.filter((at) => Date.now() - at < 4000), Date.now()];
+    react(petted.length >= 4 ? 'shy' : 'love', 2000);
+  } else if (TRICKS[what]) {
+    react(what, TRICKS[what]);
+  } else if (what === 'land') {
+    landing = true;
+    render();
+    setTimeout(() => {
+      landing = false;
+      render();
+    }, 350);
+  }
+});
+
+function alertButton(label, action) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    bubble.hidden = true;
+    action?.();
+  });
+  bubble.appendChild(button);
+}
+
+window.pet.on('alert', ({ text, snooze, sound, quiet }) => {
+  say(text, snooze ? 120000 : 30000);
+  if (snooze) {
+    bubble.appendChild(document.createElement('br'));
+    for (const minutes of [3, 5, 10]) alertButton(`+${minutes}m`, () => window.pet.timer(minutes, snooze));
+    alertButton('OK');
+  }
+  if (sound) voiceIO.chime();
+  react('surprised', 1200);
+  if (!quiet) speak(text);
+});
+
+window.pet.on('badge', (text) => {
+  $('info').textContent = text;
+});
+
+// Only the window can read the battery.
+navigator.getBattery?.().then((battery) => {
+  const report = () => window.pet.battery({ level: battery.level, charging: battery.charging });
+  battery.addEventListener('levelchange', report);
+  battery.addEventListener('chargingchange', report);
+  report();
+});
+
+window.pet.on('open-chat', () => setChat(true));
+
+// ---- mouse ----
+
+// The window is click-through except over the pet, the bubble and the panel.
+let ignoring = true;
+function onSolid(x, y) {
+  const element = document.elementFromPoint(x, y);
+  if (element?.id === 'pet3d') return Boolean(window.pet3dHit?.(x, y));
+  return Boolean(element?.closest('.solid'));
+}
+
+function updateClickThrough(x, y) {
+  const solid = Boolean(press) || onSolid(x, y);
+  if (solid === ignoring) {
+    ignoring = !solid;
+    window.pet.ignoreMouse(ignoring);
+  }
+}
+
+creature.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  press = { x: event.screenX, y: event.screenY, dragging: false, lastX: event.screenX, way: 0, shakes: 0 };
+  creature.setPointerCapture(event.pointerId);
+});
+
+window.addEventListener('pointermove', (event) => {
+  if (press && !press.dragging && Math.hypot(event.screenX - press.x, event.screenY - press.y) > 4) {
+    press.dragging = true;
+    window.pet.drag(true);
+    render();
+  }
+  if (press?.dragging && Math.abs(event.screenX - press.lastX) > 15) {
+    const way = Math.sign(event.screenX - press.lastX);
+    if (press.way && way !== press.way) press.shakes++;
+    press.way = way;
+    press.lastX = event.screenX;
+  }
+  updateClickThrough(event.clientX, event.clientY);
+});
+
+function release(event) {
+  if (!press) return;
+  const { dragging, shakes } = press;
+  press = null;
+  if (shakes >= 5) react('dizzy', TRICKS.dizzy);
+  if (dragging) window.pet.drag(false);
+  else if (event.type === 'pointerup') window.pet.care('pet');
+  render();
+  updateClickThrough(event.clientX, event.clientY);
+}
+
+creature.addEventListener('pointerup', release);
+creature.addEventListener('pointercancel', release);
+creature.addEventListener('lostpointercapture', release);
+
+creature.addEventListener('dblclick', () => setChat(panel.hidden));
+window.addEventListener('contextmenu', (event) => {
+  event.preventDefault();
+  window.pet.menu();
+});
+
+for (const button of document.querySelectorAll('[data-care]')) {
+  button.addEventListener('click', () => window.pet.care(button.dataset.care));
+}
+$('close').addEventListener('click', () => setChat(false));
+bubble.addEventListener('click', () => { if (!answering) bubble.hidden = true; });
+window.addEventListener('keydown', (event) => { if (event.key === 'Escape') setChat(false); });
+
+window.addEventListener('load', render);
+window.pet.ready();
+say('Hi! Double-click me to chat. 🌱', 6000);
+render();

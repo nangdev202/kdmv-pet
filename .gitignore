@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.venv-voice/
+voice/samples/
+voice/mochi_voice.wav

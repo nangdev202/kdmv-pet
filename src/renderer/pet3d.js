@@ -1,0 +1,682 @@
+// The 3D Mochi. It reads its mood from the classes on #creature, the same ones
+// that drive the 2D drawing, so the rest of the app does not care which is shown.
+
+import * as THREE from '../../node_modules/three/build/three.module.js';
+
+const creature = document.getElementById('creature');
+const canvas = document.getElementById('pet3d');
+const WIDTH = 220;
+const HEIGHT = 180;
+
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+renderer.setSize(WIDTH, HEIGHT);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(24, WIDTH / HEIGHT, 0.1, 50);
+camera.position.set(0, 1.9, 8.2);
+camera.lookAt(0, 1.02, 0);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(2, 4, 3);
+scene.add(sun);
+
+// ---- materials and helpers ----
+
+// Soft-edged shades: still cartoon, without hard bands.
+const shades = new THREE.DataTexture(new Uint8Array([140, 165, 200, 232, 248, 255]), 6, 1, THREE.RedFormat);
+shades.magFilter = THREE.LinearFilter;
+shades.needsUpdate = true;
+
+// A pale glow around the edges makes the shapes look round and glossy.
+function toon(color, extra) {
+  const material = new THREE.MeshToonMaterial({ color, gradientMap: shades, ...extra });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
+      outgoingLight += vec3(rim * 0.32);
+      #include <opaque_fragment>`);
+  };
+  return material;
+}
+const flat = (color, extra) => new THREE.MeshBasicMaterial({ color, ...extra });
+const INK = 0x2d3142;
+const ink = flat(INK);
+const white = flat(0xffffff);
+const outlineMaterial = flat(INK, { side: THREE.BackSide });
+
+function mesh(geometry, material, parent, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geometry, material);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+
+// A slightly bigger inside-out copy makes the dark outline.
+function outlined(m, thickness = 0.035) {
+  m.geometry.computeBoundingSphere();
+  const shell = new THREE.Mesh(m.geometry, outlineMaterial);
+  shell.scale.setScalar(1 + thickness / m.geometry.boundingSphere.radius);
+  m.add(shell);
+  return m;
+}
+
+const tube = (points, radius, material, parent) => mesh(
+  new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), 24, radius, 8),
+  material, parent,
+);
+
+// ---- body ----
+
+const pet = new THREE.Group(); // moves: hop, waddle
+scene.add(pet);
+const body = new THREE.Group(); // squashes and turns
+body.position.y = 0.16;
+pet.add(body);
+
+// Half outline of the body, bottom to top, as (radius, height).
+const PROFILE = [[0, 0], [0.55, 0.01], [0.95, 0.09], [1.14, 0.3], [1.16, 0.56], [1.05, 0.9], [0.84, 1.2], [0.56, 1.42], [0.28, 1.53], [0, 1.56]]
+  .map(([r, y]) => new THREE.Vector2(r, y));
+const outline = new THREE.SplineCurve(PROFILE).getPoints(60).map((p) => p.set(Math.max(0, p.x), p.y));
+
+function radiusAt(y) {
+  for (let i = 1; i < outline.length; i++) {
+    const a = outline[i - 1];
+    const b = outline[i];
+    if (y <= b.y) return a.x + (b.x - a.x) * ((y - a.y) / (b.y - a.y || 1));
+  }
+  return 0;
+}
+
+// Depth of the body's front surface, used to stick the face onto it.
+const front = (x, y, lift = 0) => Math.sqrt(Math.max(0, radiusAt(y) ** 2 - x * x)) + lift;
+
+const skinGeometry = new THREE.LatheGeometry(outline, 64);
+const position = skinGeometry.getAttribute('position');
+skinGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 3), 3));
+
+function paintSkin(main, belly) {
+  const base = new THREE.Color(main);
+  const pale = new THREE.Color(belly);
+  const colors = skinGeometry.getAttribute('color');
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+    const inBelly = z > 0 ? 1 - THREE.MathUtils.smoothstep(Math.hypot(x / 0.7, (y - 0.2) / 0.38), 0.55, 1.15) : 0;
+    const color = base.clone().lerp(pale, inBelly);
+    colors.setXYZ(i, color.r, color.g, color.b);
+  }
+  colors.needsUpdate = true;
+}
+const skin = mesh(skinGeometry, toon(0xffffff, { vertexColors: true }), body);
+const shell = new THREE.Mesh(skinGeometry, outlineMaterial);
+shell.scale.set(1.035, 1.03, 1.035);
+shell.position.y = -0.022;
+body.add(shell);
+
+const limb = toon(0x8fd6b1);
+const footShape = new THREE.SphereGeometry(0.26, 24, 16).scale(1.15, 0.62, 1.2);
+const feet = [-0.46, 0.46].map((x) => outlined(mesh(footShape, limb, pet, x, 0.15, 0.78)));
+
+// Little arms, each hanging from a shoulder so it can swing.
+const armShape = new THREE.SphereGeometry(0.17, 20, 14).scale(0.75, 1.45, 0.75).translate(0, -0.18, 0);
+const arms = [-1, 1].map((side) => {
+  const shoulder = new THREE.Group();
+  shoulder.position.set(side * 1.02, 0.72, 0.3);
+  body.add(shoulder);
+  outlined(mesh(armShape, limb, shoulder), 0.028);
+  return shoulder;
+});
+
+// Two soft shine spots on the head.
+const shine = flat(0xffffff, { transparent: true, opacity: 0.65, depthWrite: false });
+for (const [x, y, w, h] of [[-0.45, 1.24, 0.14, 0.075], [-0.66, 1.05, 0.05, 0.045]]) {
+  const spot = mesh(new THREE.SphereGeometry(1, 16, 10).scale(w, h, 0.02), shine, body, x, y, front(x, y, 0.02));
+  spot.rotation.set(-0.55, -0.45, 0.55);
+}
+
+// ---- sprout ----
+
+const sprout = new THREE.Group();
+sprout.position.y = 1.52;
+body.add(sprout);
+tube([[0, 0, 0], [0, 0.22, 0], [0.07, 0.4, 0]], 0.035, ink, sprout);
+
+const leafMaterial = toon(0x6cc24a);
+const veinMaterial = flat(0x3f8f36);
+function leaf(length, angle) {
+  const holder = new THREE.Group();
+  holder.position.set(0.07, 0.39, 0);
+  holder.rotation.z = angle;
+  sprout.add(holder);
+  const shape = new THREE.SphereGeometry(0.5, 24, 16).scale(length, length * 0.5, length * 0.2).translate(length * 0.5, 0, 0);
+  outlined(mesh(shape, leafMaterial, holder), 0.025);
+  tube([[0.02, 0, length * 0.1], [length * 0.45, 0.02, length * 0.11], [length * 0.82, 0, length * 0.07]], 0.012, veinMaterial, holder);
+}
+leaf(0.55, 0.35);
+leaf(0.4, Math.PI - 0.5);
+
+// ---- face ----
+
+const face = new THREE.Group();
+body.add(face);
+
+const groups = (names) => Object.fromEntries(names.map((name) => {
+  const group = new THREE.Group();
+  face.add(group);
+  return [name, group];
+}));
+const eyes = groups(['open', 'closed', 'joy', 'hearts', 'dizzy', 'wink']);
+const mouths = groups(['smile', 'frown', 'o', 'grin', 'yawn']);
+const cheeks = [];
+const brows = new THREE.Group();
+face.add(brows);
+
+// A line drawn on the body, from (x, y) points.
+const onSkin = (points, parent, radius = 0.032) => tube(points.map(([x, y]) => [x, y, front(x, y, 0.025)]), radius, ink, parent);
+
+const EYE_X = 0.37;
+const EYE_Y = 0.84;
+const blinkers = [];
+
+const heart = new THREE.Shape();
+heart.moveTo(0, -0.14);
+heart.bezierCurveTo(-0.24, 0.02, -0.15, 0.18, 0, 0.06);
+heart.bezierCurveTo(0.15, 0.18, 0.24, 0.02, 0, -0.14);
+const heartGeometry = new THREE.ShapeGeometry(heart, 16);
+const red = flat(0xff5d7a);
+const iris = flat(0x4f8f86);
+
+// A blush that fades out at the edges.
+function glow(color) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gradient = g.createRadialGradient(32, 32, 4, 32, 32, 31);
+  gradient.addColorStop(0, color);
+  gradient.addColorStop(1, 'transparent');
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, 64, 64);
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false });
+}
+const blush = glow('rgba(255, 120, 150, 0.95)');
+
+for (const side of [-1, 1]) {
+  const x = side * EYE_X;
+  const open = new THREE.Group();
+  open.position.set(x, EYE_Y, front(x, EYE_Y, -0.01));
+  open.rotation.y = side * 0.33;
+  eyes.open.add(open);
+  mesh(new THREE.SphereGeometry(0.17, 28, 20).scale(0.9, 1.15, 0.45), ink, open);
+  mesh(new THREE.SphereGeometry(0.11, 20, 12).scale(0.95, 0.6, 0.25), iris, open, 0, -0.09, 0.064);
+  mesh(new THREE.SphereGeometry(0.058, 14, 10), white, open, 0.045, 0.07, 0.072);
+  mesh(new THREE.SphereGeometry(0.026, 10, 8), white, open, -0.055, -0.055, 0.092);
+  blinkers.push(open);
+
+  onSkin([[x - 0.14, EYE_Y], [x, EYE_Y - 0.09], [x + 0.14, EYE_Y]], eyes.closed);
+  onSkin([[x - 0.14, EYE_Y - 0.06], [x, EYE_Y + 0.08], [x + 0.14, EYE_Y - 0.06]], eyes.joy);
+  const love = mesh(heartGeometry, red, eyes.hearts, x, EYE_Y, front(x, EYE_Y, 0.07));
+  love.rotation.y = side * 0.33;
+  onSkin([[x + side * 0.16, EYE_Y + 0.27], [x - side * 0.14, EYE_Y + 0.19]], brows, 0.028);
+
+  const cheekX = side * 0.66;
+  const cheek = mesh(new THREE.PlaneGeometry(0.42, 0.28), blush, face, cheekX, 0.6, front(cheekX, 0.6, 0.035));
+  cheeks.push(cheek);
+  for (const flip of [1, -1]) onSkin([[x - 0.11, EYE_Y - 0.11 * flip], [x + 0.11, EYE_Y + 0.11 * flip]], eyes.dizzy, 0.03);
+  // Winking: the left eye stays open, the right one smiles.
+  if (side > 0) onSkin([[x - 0.14, EYE_Y - 0.06], [x, EYE_Y + 0.08], [x + 0.14, EYE_Y - 0.06]], eyes.wink);
+  else {
+    const winker = new THREE.Group();
+    winker.position.set(x, EYE_Y, front(x, EYE_Y, -0.01));
+    winker.rotation.y = side * 0.33;
+    eyes.wink.add(winker);
+    mesh(new THREE.SphereGeometry(0.17, 28, 20).scale(0.9, 1.15, 0.45), ink, winker);
+    mesh(new THREE.SphereGeometry(0.058, 14, 10), white, winker, 0.045, 0.07, 0.072);
+  }
+  cheek.rotation.y = side * 0.6;
+}
+
+onSkin([[-0.14, 0.62], [0, 0.53], [0.14, 0.62]], mouths.smile);
+onSkin([[-0.14, 0.54], [0, 0.62], [0.14, 0.54]], mouths.frown);
+
+const mouthRed = flat(0x7a3b52);
+function openMouth(parent, geometry, y) {
+  const holder = new THREE.Group();
+  holder.position.set(0, y, front(0, y, 0.03));
+  parent.add(holder);
+  outlined(mesh(geometry, mouthRed, holder), 0.022);
+  return holder;
+}
+const yawnMouth = openMouth(mouths.yawn, new THREE.SphereGeometry(0.16, 24, 16).scale(0.85, 1.15, 0.25), 0.54);
+const oMouth = openMouth(mouths.o, new THREE.SphereGeometry(0.095, 20, 14).scale(0.9, 1.1, 0.25), 0.57);
+const grinMouth = openMouth(mouths.grin, new THREE.SphereGeometry(0.17, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.95, 0.3), 0.63);
+
+// ---- pet shapes ----
+
+// Every shape shares the body and face; these are the parts that differ.
+const inner = toon(0xff9fb2);
+const kinds = { sprout: [sprout] };
+
+function part(kind, parent = body) {
+  const group = new THREE.Group();
+  group.visible = false;
+  parent.add(group);
+  (kinds[kind] ||= []).push(group);
+  return group;
+}
+
+for (const side of [-1, 1]) {
+  const catEar = part('cat');
+  catEar.position.set(side * 0.62, 1.3, 0.05);
+  catEar.rotation.z = -side * 0.42;
+  outlined(mesh(new THREE.ConeGeometry(0.33, 0.56, 24).scale(1, 1, 0.6), limb, catEar, 0, 0.2, 0), 0.03);
+  mesh(new THREE.ConeGeometry(0.17, 0.32, 20).scale(1, 1, 0.3), inner, catEar, 0, 0.15, 0.18);
+
+  const longEar = part('bunny');
+  longEar.position.set(side * 0.38, 1.42, -0.05);
+  longEar.rotation.z = -side * 0.2;
+  longEar.scale.y = 0.85; // stays inside the picture when jumping
+  outlined(mesh(new THREE.SphereGeometry(0.2, 24, 16).scale(0.9, 2.3, 0.55), limb, longEar, 0, 0.4, 0), 0.03);
+  mesh(new THREE.SphereGeometry(0.11, 16, 12).scale(0.8, 2.7, 0.35), inner, longEar, 0, 0.4, 0.11);
+
+  const roundEar = part('bear');
+  roundEar.position.set(side * 0.72, 1.3, 0.05);
+  outlined(mesh(new THREE.SphereGeometry(0.27, 24, 16).scale(1, 1, 0.6), limb, roundEar), 0.03);
+  mesh(new THREE.SphereGeometry(0.14, 16, 12).scale(1, 1, 0.35), inner, roundEar, 0, -0.02, 0.15);
+
+  // Whiskers.
+  const whiskers = part('cat', face);
+  for (const [y, tip] of [[0.66, 0.71], [0.55, 0.5]]) {
+    tube([[side * 0.74, y, front(0.74, y, 0.04)], [side * 1.06, (y + tip) / 2, front(0.74, y, 0.02)], [side * 1.34, tip, front(0.74, y, -0.12)]], 0.012, ink, whiskers);
+  }
+}
+
+const catTail = part('cat');
+const tailPoints = [[0.9, 0.25, -0.45], [1.3, 0.35, -0.4], [1.42, 0.75, -0.3], [1.3, 1.05, -0.2]];
+tube(tailPoints, 0.105, ink, catTail);
+tube(tailPoints, 0.078, limb, catTail).position.z = 0.04;
+const puff = part('bunny');
+outlined(mesh(new THREE.SphereGeometry(0.24, 20, 14), toon(0xffffff), puff, 1.1, 0.35, -0.3), 0.028);
+const stub = part('bear');
+outlined(mesh(new THREE.SphereGeometry(0.17, 20, 14), limb, stub, 1.13, 0.35, -0.3), 0.028);
+
+// ---- accessories and themes ----
+
+const accessories = {};
+function accessory(name, parent) {
+  const group = new THREE.Group();
+  group.visible = false;
+  parent.add(group);
+  accessories[name] = group;
+  return group;
+}
+
+const pink = toon(0xff7a9c);
+const bow = accessory('bow', body);
+bow.position.set(0.62, 1.36, front(0.62, 1.36, 0.12));
+bow.rotation.set(-0.4, 0.4, -0.35);
+for (const side of [-1, 1]) {
+  outlined(mesh(new THREE.SphereGeometry(0.17, 20, 14).scale(1.15, 0.8, 0.5), pink, bow, side * 0.17, 0, 0), 0.025);
+}
+outlined(mesh(new THREE.SphereGeometry(0.085, 16, 12), pink, bow, 0, 0, 0.04), 0.022);
+
+const glasses = accessory('glasses', face);
+const rimShape = new THREE.TorusGeometry(0.235, 0.028, 10, 36);
+for (const side of [-1, 1]) {
+  const lens = mesh(rimShape, ink, glasses, side * EYE_X, EYE_Y, front(side * EYE_X, EYE_Y, 0.14));
+  lens.rotation.y = side * 0.28;
+}
+tube([[-0.14, EYE_Y + 0.03, front(0, EYE_Y, 0.15)], [0, EYE_Y + 0.08, front(0, EYE_Y, 0.17)], [0.14, EYE_Y + 0.03, front(0, EYE_Y, 0.15)]], 0.024, ink, glasses);
+
+const hat = accessory('hat', body);
+hat.position.set(-0.5, 1.34, 0.1);
+hat.rotation.z = 0.42;
+outlined(mesh(new THREE.ConeGeometry(0.3, 0.62, 28), toon(0x6f8cff), hat, 0, 0.3, 0), 0.028);
+mesh(new THREE.SphereGeometry(0.09, 16, 12), toon(0xffd25a), hat, 0, 0.64, 0);
+const band = mesh(new THREE.TorusGeometry(0.29, 0.045, 10, 32), toon(0xffd25a), hat, 0, 0.02, 0);
+band.rotation.x = Math.PI / 2;
+
+const phones = accessory('headphones', body);
+const plastic = toon(0x4a4e69);
+tube([[-1.02, 0.95, 0], [-0.82, 1.45, 0], [0, 1.72, -0.05], [0.82, 1.45, 0], [1.02, 0.95, 0]], 0.06, plastic, phones);
+for (const side of [-1, 1]) {
+  outlined(mesh(new THREE.SphereGeometry(0.25, 24, 16).scale(0.6, 1, 1), plastic, phones, side * 1.04, 0.92, 0), 0.028);
+  mesh(new THREE.SphereGeometry(0.13, 16, 12).scale(0.5, 1, 1), pink, phones, side * 1.19, 0.92, 0);
+}
+
+const nightcap = new THREE.Group();
+nightcap.position.set(0.42, 1.36, 0.05);
+nightcap.rotation.z = -0.75;
+body.add(nightcap);
+const capCloth = toon(0x5b6bd8);
+outlined(mesh(new THREE.ConeGeometry(0.4, 0.75, 28), capCloth, nightcap, 0, 0.34, 0), 0.028);
+outlined(mesh(new THREE.TorusGeometry(0.37, 0.07, 10, 32).rotateX(Math.PI / 2), toon(0xffffff), nightcap, 0, 0.02, 0), 0.02);
+outlined(mesh(new THREE.SphereGeometry(0.12, 16, 12), toon(0xffffff), nightcap, 0, 0.75, 0), 0.025);
+
+let styleKey = '';
+function applyStyle() {
+  const { theme = 'mint', accessory: worn = 'none', kind = 'sprout' } = creature.dataset;
+  if (theme + worn + kind === styleKey) return;
+  styleKey = theme + worn + kind;
+  for (const [name, parts] of Object.entries(kinds)) for (const group of parts) group.visible = name === kind;
+  const colors = THEMES[theme] || THEMES.mint;
+  paintSkin(colors.skin, colors.belly);
+  limb.color.set(colors.limb);
+  leafMaterial.color.set(colors.leaf);
+  veinMaterial.color.set(colors.vein);
+  iris.color.set(colors.iris);
+  for (const [name, group] of Object.entries(accessories)) group.visible = name === worn;
+}
+
+// ---- floating extras and shadow ----
+
+function sprite(text, size, color = '#2d3142', edge = '#fff') {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.font = 'bold 44px "Segoe UI Emoji", "Segoe UI", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = 6;
+  g.strokeStyle = edge;
+  g.strokeText(text, 32, 34);
+  g.fillStyle = color;
+  g.fillText(text, 32, 34);
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }));
+  s.scale.setScalar(size);
+  scene.add(s);
+  return s;
+}
+
+const extras = {
+  zzz: [sprite('z', 0.34, '#5b6bd8'), sprite('z', 0.42, '#5b6bd8'), sprite('Z', 0.5, '#5b6bd8')],
+  dots: [0.22, 0.28, 0.36].map((size) => sprite('●', size, '#ffffff', '#2d3142')),
+  food: ['🍙', '🍎', '🍰', '🍵'].map((emoji) => sprite(emoji, 0.6)),
+  dream: ['🍙', '⭐', '🌸', '🍰'].map((emoji) => sprite(emoji, 0.42)),
+  heart: [sprite('💗', 0.55)],
+  notes: [sprite('♪', 0.42, '#7b5cd6'), sprite('♫', 0.46, '#e0608a')],
+  tears: [sprite('💧', 0.24), sprite('💧', 0.24)],
+  stars: [0, 1, 2].map(() => sprite('★', 0.28, '#ffd25a', '#c9861a')),
+  dust: [0, 1, 2].map(() => sprite('●', 0.3, '#e8e6df', '#b9b6ac')),
+  bubble: [sprite('○', 0.5, '#8fc2f5', '#ffffff')],
+  sparkle: [sprite('✦', 0.32, '#ffd25a', '#c9861a'), sprite('✦', 0.24, '#ffd25a', '#c9861a')],
+};
+
+const shadow = mesh(new THREE.CircleGeometry(1, 32), flat(0x000000, { transparent: true, opacity: 0.18, depthWrite: false }), scene);
+shadow.rotation.x = -Math.PI / 2;
+shadow.scale.set(1.05, 0.6, 1);
+
+// ---- animation ----
+
+const wave = (t, period) => Math.sin((t / period) * Math.PI * 2);
+const pulse = (age, length) => Math.sin(Math.min(1, age / length) * Math.PI); // 0, up to 1, back to 0
+let classes = '';
+let since = 0; // when the mood last changed
+
+function show(list, on, place) {
+  list.forEach((s, i) => {
+    s.visible = on;
+    if (on) place(s, i);
+  });
+}
+
+// Moves a value part of the way to its goal; the same speed at any frame rate.
+const ease = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
+const pose = { x: 0, lift: 0, tilt: 0, sx: 1, sy: 1, turn: 0, nod: 0 };
+let previous = 0;
+let shownEye = 'open';
+let eyeSince = 0;
+
+function animate(now) {
+  const t = now / 1000;
+  const dt = Math.min(0.05, t - previous);
+  previous = t;
+  if (creature.getAttribute('class') !== classes) {
+    classes = creature.getAttribute('class');
+    since = t;
+  }
+  applyStyle();
+  const has = (...names) => names.some((name) => creature.classList.contains(name));
+  const age = t - since;
+  const asleep = has('sleeping');
+  const dragged = has('dragged');
+  const running = has('running');
+  const walking = has('walking') && !running;
+  const direction = Number(creature.dataset.direction || 0);
+
+  // ---- face ----
+  const eye = has('dizzy') ? 'dizzy' : has('wink') ? 'wink' : has('love') ? 'hearts'
+    : has('happy', 'eating', 'dancing', 'jumping', 'spinning') ? 'joy'
+      : asleep || has('yawning', 'crying', 'stretching', 'shy') ? 'closed' : 'open';
+  const mouth = has('yawning') ? 'yawn'
+    : has('talking', 'happy', 'love', 'excited', 'dancing', 'jumping', 'spinning') ? 'grin'
+      : has('sad', 'hungry', 'angry', 'crying') ? 'frown'
+        : has('surprised', 'curious', 'eating', 'dizzy', 'running') || dragged || asleep ? 'o' : 'smile';
+  if (eye !== shownEye) {
+    shownEye = eye;
+    eyeSince = t;
+  }
+  const settling = Math.min(1, 0.15 + (t - eyeSince) / 0.18);
+  for (const [name, group] of Object.entries(eyes)) {
+    group.visible = name === eye;
+    group.scale.y = settling;
+    group.position.y = EYE_Y * (1 - settling);
+  }
+  for (const [name, group] of Object.entries(mouths)) group.visible = name === mouth;
+  brows.visible = has('angry');
+
+  // How far the eyes are open: wide, normal, half shut or mid blink.
+  const wide = has('surprised', 'excited', 'curious') ? 1.22 : 1;
+  const lids = has('sleepy') ? 0.42 + wave(t, 5) * 0.1 : 1;
+  const blink = t % 4.5 > 4.35 || (t % 11 > 10.6 && t % 11 < 10.72) ? 0.1 : 1;
+  for (const open of blinkers) open.scale.set(wide, wide * lids * blink, wide);
+  for (const cheek of cheeks) cheek.scale.setScalar(has('shy', 'love') ? 1.45 : 1);
+
+  const chew = has('talking') ? 0.35 + 0.75 * Math.abs(wave(t, 0.5)) : has('eating') ? 0.35 + 0.7 * Math.abs(wave(t, 0.4)) : 1;
+  grinMouth.scale.y = chew;
+  oMouth.scale.y = chew;
+  yawnMouth.scale.setScalar(0.3 + pulse(age, 2.4) * 0.9);
+
+  // ---- body ----
+  const breath = wave(t, asleep ? 4.5 : 2.8) * (asleep ? 0.03 : 0.018);
+  let sx = 1 + breath;
+  let sy = 1 - breath;
+  let lift = 0;
+  let x = 0;
+  let tilt = 0;
+
+  if (has('happy', 'love')) lift = Math.abs(wave(t, 1.2)) * 0.22;
+  if (has('excited')) lift = Math.abs(wave(t, 0.7)) * 0.22;
+  if (has('surprised') && age < 0.5) lift = pulse(age, 0.5) * 0.24;
+  if (has('angry')) x = wave(t, 0.15) * 0.05;
+  if (has('crying')) x = wave(t, 0.3) * 0.02;
+  if (walking) {
+    tilt = wave(t, 0.5) * 0.09;
+    lift = Math.abs(wave(t, 0.5)) * 0.07;
+  }
+  if (running) {
+    tilt = -direction * 0.2 + wave(t, 0.26) * 0.05;
+    lift = Math.abs(wave(t, 0.26)) * 0.16;
+  }
+  if (has('dancing')) {
+    tilt = wave(t, 1) * 0.2;
+    x = wave(t, 2) * 0.18;
+    lift = Math.abs(wave(t, 1)) * 0.14;
+  }
+  if (has('jumping')) {
+    // Crouch, leap, land.
+    const k = (age % 1.1) / 1.1;
+    if (k < 0.2) sy = 1 - pulse(k, 0.2) * 0.2;
+    else if (k < 0.85) {
+      lift = pulse(k - 0.2, 0.65) * 0.23;
+      sy = 1 + pulse(k - 0.2, 0.65) * 0.1;
+    } else sy = 1 - pulse(k - 0.85, 0.15) * 0.18;
+    sx = 2 - sy;
+  }
+  if (has('stretching')) {
+    const k = pulse(age, 2);
+    sy = 1 + k * 0.2;
+    sx = 1 - k * 0.1;
+  }
+  if (has('yawning')) sy += pulse(age, 2.4) * 0.08;
+  if (has('dizzy')) {
+    tilt = wave(t, 0.9) * 0.18;
+    x = wave(t + 0.22, 0.9) * 0.1;
+  }
+  if (has('sleepy')) tilt = wave(t, 5) * 0.07;
+  if (asleep) {
+    sy -= 0.14;
+    sx += 0.08;
+    tilt = 0.1;
+  }
+  if (dragged) {
+    sx = 0.93;
+    sy = 1.1;
+    tilt = wave(t, 1) * 0.1;
+  }
+  if (has('landing')) {
+    const k = pulse(age, 0.35);
+    sx = 1 + 0.2 * k;
+    sy = 1 - 0.25 * k;
+  }
+
+  // Glide towards the new pose instead of jumping to it.
+  for (const [key, goal] of Object.entries({ x, lift, tilt, sx, sy })) pose[key] = ease(pose[key], goal, 16, dt);
+  pet.position.set(pose.x, pose.lift, 0);
+  pet.rotation.z = pose.tilt;
+  body.scale.set(pose.sx, pose.sy, pose.sx);
+
+  // Turn towards the cursor or the way it is going; spin and look around.
+  const look = window.petLook || { x: 0, y: 0 };
+  if (has('spinning') && age < 1.3) {
+    pose.turn = THREE.MathUtils.smoothstep(age / 1.3, 0, 1) * Math.PI * 2;
+  } else {
+    if (pose.turn > Math.PI) pose.turn -= Math.PI * 2;
+    const turn = walking || running ? direction * (running ? 0.9 : 0.6)
+      : has('curious') ? wave(age, 3) * 0.7
+        : has('shy') ? 0.6
+          : asleep ? 0 : look.x * 0.35;
+    pose.turn = ease(pose.turn, turn, 6, dt);
+  }
+  pose.nod = ease(pose.nod, asleep ? 0.12 : has('yawning') ? -0.2 : look.y * 0.12, 6, dt);
+  body.rotation.set(pose.nod, pose.turn, 0);
+
+  // ---- limbs ----
+  feet.forEach((foot, i) => {
+    const period = running ? 0.26 : 0.5;
+    const moving = walking || running || has('dancing');
+    const step = moving ? Math.max(0, wave(t + i * period / 2, period)) * (running ? 0.26 : 0.16) : 0;
+    foot.position.y = ease(foot.position.y, 0.15 + step - (dragged ? 0.09 + wave(t + i * 0.3, 0.6) * 0.05 : 0), 25, dt);
+  });
+
+  arms.forEach((arm, i) => {
+    const side = i ? 1 : -1;
+    let out = 0.32 + wave(t, 2.8) * 0.05;
+    let swing = 0;
+    if (has('happy', 'love', 'surprised', 'jumping')) out = 1.9 + wave(t + i * 0.3, 0.6) * 0.3;
+    if (has('excited')) out = 1.8 + wave(t + i * 0.15, 0.3) * 0.6;
+    if (has('dancing')) out = 1.2 + side * wave(t, 1) * 1.1;
+    if (has('stretching', 'yawning')) out = 0.3 + pulse(age, 2.2) * 2.3;
+    if (dragged || has('dizzy')) out = 1.3 + wave(t + i * 0.25, 0.5) * 0.6;
+    if (asleep || has('sad', 'sleepy')) out = 0.12;
+    if (walking) swing = wave(t + i * 0.25, 0.5) * 0.7;
+    if (running) {
+      out = 0.7;
+      swing = wave(t + i * 0.13, 0.26) * 1.2;
+    }
+    if (has('shy', 'crying')) {
+      out = -0.1;
+      swing = -1.3;
+    }
+    if (has('eating')) swing = -0.9;
+    // A friendly wave with one hand.
+    if (has('wink') && i) out = 2.1 + wave(t, 0.4) * 0.4;
+    arm.rotation.z = ease(arm.rotation.z, side * out, 11, dt);
+    arm.rotation.x = ease(arm.rotation.x, swing, 18, dt);
+  });
+
+  const droopy = asleep || has('sad', 'sleepy', 'hungry', 'crying');
+  const bounce = running ? direction * 0.5 : has('excited', 'dancing') ? wave(t, 0.5) * 0.4 : wave(t, 3.4) * 0.13;
+  sprout.rotation.z = ease(sprout.rotation.z, droopy ? -0.6 : bounce, 7, dt);
+
+  shadow.scale.set(1.05 - pose.lift * 0.5, 0.6 - pose.lift * 0.3, 1);
+  shadow.position.x = pose.x;
+  shadow.visible = !dragged;
+
+  // ---- things floating around ----
+  show(extras.zzz, asleep, (s, i) => s.position.set(0.9 + i * 0.22, 1.55 + i * 0.25 + wave(t + i * 0.4, 2.4) * 0.08, 0.5));
+  show(extras.bubble, asleep, (s) => {
+    s.position.set(0.3, 0.6, 1.5);
+    s.scale.setScalar(0.3 + (wave(t, 4.5) + 1) * 0.15);
+  });
+  show(extras.dots, has('thinking'), (s, i) => s.position.set(0.85 + i * 0.24, 1.7 + i * 0.18 + wave(t + i * 0.15, 1) * 0.07, 0.5));
+  const meal = ['onigiri', 'apple', 'cake', 'tea'].indexOf(creature.dataset.food || 'onigiri');
+  extras.food.forEach((s, i) => {
+    s.visible = has('eating') && i === Math.max(0, meal);
+    s.position.set(0, 0.42 + wave(t, 0.4) * 0.04, 1.6);
+  });
+  // A different dream every few seconds.
+  extras.dream.forEach((s, i) => {
+    s.visible = asleep && Math.floor(age / 4) % extras.dream.length === i;
+    s.position.set(-1.25, 1.55 + wave(t, 3) * 0.08, 0.5);
+    s.material.opacity = pulse(age % 4, 4);
+  });
+  // Nightcap on for sleeping; it takes the party hat's or bow's place.
+  nightcap.visible = asleep;
+  for (const name of ['hat', 'bow']) accessories[name].visible = !asleep && creature.dataset.accessory === name;
+  show(extras.heart, has('love', 'shy'), (s) => s.position.set(1.05, 1.6 + wave(t, 1.2) * 0.1, 0.5));
+  show(extras.sparkle, has('happy', 'excited', 'wink'), (s, i) => {
+    s.position.set(i ? 1.25 : -1.25, (i ? 1.3 : 1.65) + wave(t + i * 0.5, 1.6) * 0.1, 0.3);
+    s.material.rotation = wave(t + i, 3) * 0.6;
+  });
+  show(extras.notes, has('dancing'), (s, i) => {
+    const k = (t * 0.6 + i * 0.5) % 1;
+    s.position.set((i ? 1 : -1) * (1.1 + k * 0.2), 1 + k * 0.9, 0.5);
+  });
+  show(extras.tears, has('crying'), (s, i) => {
+    const k = (t * 1.4 + i * 0.5) % 1;
+    s.position.set((i ? 1 : -1) * (0.45 + k * 0.35), 0.95 - k * 0.6, 1.35);
+  });
+  show(extras.stars, has('dizzy'), (s, i) => {
+    const angle = t * 4 + (i * Math.PI * 2) / 3;
+    s.position.set(Math.cos(angle) * 0.85, 1.85 + Math.sin(angle) * 0.14, Math.sin(angle) * 0.6);
+  });
+  show(extras.dust, running, (s, i) => {
+    const k = (t * 2.2 + i / 3) % 1;
+    s.position.set(-direction * (1 + k * 0.6), 0.18 + k * 0.25, 0.4);
+    s.scale.setScalar(0.4 * (1 - k));
+  });
+}
+// ---- drawing and hit testing ----
+
+// Up to sixty frames a second, but only thirty while asleep to spare the graphics card.
+let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (now - last < (creature.classList.contains('sleeping') ? 32 : 15) || !creature.classList.contains('three')) return;
+  last = now;
+  animate(now);
+  renderer.render(scene, camera);
+}
+
+const raycaster = new THREE.Raycaster();
+// The raycaster also finds hidden parts, so those are skipped when testing.
+const solid = [skin, ...feet, ...arms, ...Object.values(kinds).flat()];
+const shown = (object) => !object || (object.visible && shown(object.parent));
+
+// Is the pointer on Mochi, not just inside the empty canvas?
+window.pet3dHit = (clientX, clientY) => {
+  const box = canvas.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2(
+    ((clientX - box.left) / box.width) * 2 - 1,
+    1 - ((clientY - box.top) / box.height) * 2,
+  ), camera);
+  return raycaster.intersectObjects(solid, true).some((hit) => shown(hit.object));
+};
+
+window.pet3dReady = true;
+requestAnimationFrame(frame);

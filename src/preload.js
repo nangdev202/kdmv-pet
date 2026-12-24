@@ -1,0 +1,24 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+const CHANNELS = ['state', 'look', 'walk', 'react', 'alert', 'partial', 'open-chat', 'listen', 'open-key', 'badge'];
+
+contextBridge.exposeInMainWorld('pet', {
+  on(channel, handler) {
+    if (CHANNELS.includes(channel)) ipcRenderer.on(channel, (_event, payload) => handler(payload));
+  },
+  ready: () => ipcRenderer.send('ready'),
+  menu: () => ipcRenderer.send('menu'),
+  battery: (value) => ipcRenderer.send('battery', value),
+  care: (action) => ipcRenderer.send('care', action),
+  drag: (on) => ipcRenderer.send('drag', on),
+  ignoreMouse: (ignore) => ipcRenderer.send('ignore-mouse', ignore),
+  chatOpen: (open) => ipcRenderer.send('chat-open', open),
+  chat: (message) => ipcRenderer.invoke('chat', message),
+  speak: (text) => ipcRenderer.invoke('speak', text),
+  transcribe: (wav) => ipcRenderer.invoke('transcribe', wav),
+  saveKey: (service, key) => ipcRenderer.invoke('save-key', service, key),
+  openKeyPage: (service) => ipcRenderer.send('open-key-page', service),
+  clip: (kind) => ipcRenderer.invoke('clip', kind),
+  addTask: (text) => ipcRenderer.send('add-task', text),
+  timer: (minutes, text) => ipcRenderer.send('timer', minutes, text),
+});

@@ -1,0 +1,16 @@
+{
+  "name": "kdmvpets",
+  "version": "0.1.0",
+  "description": "A desktop pet with moods and a local AI assistant",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  }
+}

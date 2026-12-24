@@ -1,0 +1,158 @@
+// What the assistant is allowed to do on the PC. The model can only pick from
+// this list: there is deliberately no "run any command" tool.
+
+const os = require('node:os');
+
+// name -> [program, ...args] or a Windows URI
+const APPS = {
+  notepad: ['notepad.exe'],
+  calculator: ['calc.exe'],
+  explorer: ['explorer.exe'],
+  paint: ['mspaint.exe'],
+  'task manager': ['taskmgr.exe'],
+  settings: 'ms-settings:',
+};
+
+const definitions = [
+  {
+    name: 'set_reminder',
+    description: 'Remind the user about something after a number of minutes. Use for timers too.',
+    parameters: {
+      type: 'object',
+      properties: {
+        minutes: { type: 'number', description: 'Minutes from now' },
+        text: { type: 'string', description: 'What to remind them about' },
+      },
+      required: ['minutes', 'text'],
+    },
+  },
+  {
+    name: 'set_alarm',
+    description: 'Set an alarm for a clock time today or tomorrow, optionally repeating every day.',
+    parameters: {
+      type: 'object',
+      properties: {
+        time: { type: 'string', description: '24 hour HH:MM' },
+        text: { type: 'string' },
+        daily: { type: 'boolean' },
+      },
+      required: ['time', 'text'],
+    },
+  },
+  {
+    name: 'list_reminders',
+    description: 'List the reminders that are still waiting.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'add_task',
+    description: 'Add something to the to-do list.',
+    parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+  },
+  {
+    name: 'list_tasks',
+    description: 'Show the to-do list.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'complete_task',
+    description: 'Mark a to-do item as done, found by part of its text.',
+    parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+  },
+  {
+    name: 'rename_pet',
+    description: 'Change your own name, only when the user asks to rename you.',
+    parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+  },
+  {
+    name: 'open_app',
+    description: 'Open an app on this PC.',
+    parameters: {
+      type: 'object',
+      properties: { name: { type: 'string', enum: Object.keys(APPS) } },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'open_website',
+    description: 'Open a web page in the default browser. For a web search, use https://www.google.com/search?q=...',
+    parameters: {
+      type: 'object',
+      properties: { url: { type: 'string' } },
+      required: ['url'],
+    },
+  },
+  {
+    name: 'system_info',
+    description: 'Get memory use, CPU model and uptime of this PC.',
+    parameters: { type: 'object', properties: {} },
+  },
+].map((fn) => ({ type: 'function', function: fn }));
+
+function safeUrl(value) {
+  try {
+    const url = new URL(String(value));
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function systemInfo() {
+  const gb = (bytes) => (bytes / 1024 ** 3).toFixed(1);
+  return `CPU: ${os.cpus()[0].model.trim()} (${os.cpus().length} threads). ` +
+    `Memory: ${gb(os.totalmem() - os.freemem())} of ${gb(os.totalmem())} GB in use. ` +
+    `PC has been on for ${(os.uptime() / 3600).toFixed(1)} hours.`;
+}
+
+// env supplies the side effects: openUrl, launch, reminders.
+async function run(name, args, env) {
+  if (name === 'set_reminder') {
+    const minutes = Number(args.minutes);
+    const text = String(args.text || '').trim();
+    if (!(minutes > 0 && minutes <= 60 * 24 * 30) || !text) return 'Error: need minutes above 0 and a text.';
+    env.reminders.add(minutes, text);
+    return `Reminder set for ${minutes} minute(s) from now: ${text}`;
+  }
+  if (name === 'set_alarm') {
+    const text = String(args.text || '').trim();
+    const daily = args.daily === true || args.daily === 'true';
+    if (!text || !env.reminders.alarm(args.time, text, daily)) return 'Error: need a time as HH:MM and a text.';
+    return `Alarm set for ${args.time}${daily ? ' every day' : ''}: ${text}`;
+  }
+  if (name === 'list_reminders') {
+    const list = env.reminders.list();
+    if (!list.length) return 'No reminders waiting.';
+    return list.map((r) => `${r.text} (in ${Math.max(1, Math.round((r.at - Date.now()) / 60000))} min)`).join('; ');
+  }
+  if (name === 'add_task') {
+    return env.todos.add(args.text) ? `Added to the list: ${args.text}` : 'Error: the task is empty or the list is full.';
+  }
+  if (name === 'list_tasks') {
+    return env.todos.list().map((todo) => todo.text).join('; ') || 'The list is empty.';
+  }
+  if (name === 'complete_task') {
+    const done = env.todos.finish(args.text);
+    return done ? `Done: ${done.text}` : 'Error: no task matches that.';
+  }
+  if (name === 'rename_pet') {
+    const clean = env.rename(args.name);
+    return clean ? `Your name is now ${clean}.` : 'Error: that name has no letters in it.';
+  }
+  if (name === 'open_app') {
+    const app = APPS[String(args.name || '').toLowerCase()];
+    if (!app) return `Error: I can only open ${Object.keys(APPS).join(', ')}.`;
+    await env.launch(app);
+    return `Opened ${args.name}.`;
+  }
+  if (name === 'open_website') {
+    const url = safeUrl(args.url);
+    if (!url) return 'Error: only http and https addresses can be opened.';
+    await env.openUrl(url);
+    return `Opened ${url}`;
+  }
+  if (name === 'system_info') return systemInfo();
+  return `Error: unknown tool ${name}.`;
+}
+
+module.exports = { definitions, run, safeUrl, APPS };
