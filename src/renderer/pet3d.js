@@ -383,6 +383,23 @@ outlined(mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.05, 32), night, wizard), 
 outlined(mesh(new THREE.ConeGeometry(0.33, 0.7, 28), night, wizard, 0, 0.36, 0), 0.028);
 mesh(new THREE.SphereGeometry(0.065, 12, 8), gold, wizard, 0.04, 0.28, 0.25);
 
+// ---- dressed for the weather ----
+
+const scarf = new THREE.Group();
+body.add(scarf);
+const wool = toon(0xe0444f);
+outlined(mesh(new THREE.TorusGeometry(radiusAt(0.3) + 0.01, 0.1, 12, 48).rotateX(Math.PI / 2), wool, scarf, 0, 0.3, 0), 0.012);
+const tailEnd = mesh(new THREE.CapsuleGeometry(0.11, 0.2, 6, 12), wool, scarf, 0.55, 0.18, front(0.55, 0.28, 0.08));
+tailEnd.rotation.z = 0.25;
+outlined(tailEnd, 0.022);
+
+const umbrella = new THREE.Group();
+pet.add(umbrella);
+const canopy = toon(0x5b6bd8, { side: THREE.DoubleSide });
+const dome = mesh(new THREE.SphereGeometry(1.05, 32, 12, 0, Math.PI * 2, 0, Math.PI * 0.3), canopy, umbrella, 0.3, 1.45, 0.1);
+dome.rotation.z = -0.18;
+tube([[1.18, 0.75, 0.45], [0.85, 1.55, 0.3], [0.49, 2.5, 0.1]], 0.03, ink, umbrella);
+
 let styleKey = '';
 function applyStyle() {
   const { theme = 'mint', accessory: worn = 'none', kind = 'sprout' } = creature.dataset;
@@ -425,6 +442,7 @@ const extras = {
   dots: [0.22, 0.28, 0.36].map((size) => sprite('●', size, '#ffffff', '#2d3142')),
   food: ['🍙', '🍎', '🍰', '🍵'].map((emoji) => sprite(emoji, 0.6)),
   butterfly: [sprite('🦋', 0.5)],
+  ball: [sprite('⚽', 0.45)],
   dream: ['🍙', '⭐', '🌸', '🍰'].map((emoji) => sprite(emoji, 0.42)),
   heart: [sprite('💗', 0.55)],
   notes: [sprite('♪', 0.42, '#7b5cd6'), sprite('♫', 0.46, '#e0608a')],
@@ -519,6 +537,7 @@ function animate(now) {
   let tilt = 0;
 
   if (has('happy', 'love')) lift = Math.abs(wave(t, 1.2)) * 0.22;
+  if (has('ball')) lift = Math.max(0, Math.sin(age * 4.2 + Math.PI / 2)) * 0.14;
   if (has('excited')) lift = Math.abs(wave(t, 0.7)) * 0.22;
   if (has('surprised') && age < 0.5) lift = pulse(age, 0.5) * 0.24;
   if (has('angry')) x = wave(t, 0.15) * 0.05;
@@ -583,6 +602,13 @@ function animate(now) {
   let look = window.petLook || { x: 0, y: 0 };
   const flight = { x: Math.sin(age * 1.6) * 1.35, y: 1.75 + Math.sin(age * 3.1) * 0.25 };
   if (has('butterfly')) look = { x: flight.x, y: -0.8 };
+  // The ball bounces from one side to the other, and Mochi keeps an eye on it.
+  const toss = { x: Math.sin(age * 2.1) * 1.35, y: 0.25 + Math.abs(Math.sin(age * 4.2)) * 0.9 };
+  if (has('ball')) look = { x: toss.x, y: 0.6 - toss.y };
+  show(extras.ball, has('ball'), (s) => {
+    s.position.set(toss.x, toss.y, 1.5);
+    s.material.rotation = -age * 5;
+  });
   face.position.x = ease(face.position.x, has('butterfly') ? flight.x * 0.05 : 0, 8, dt);
   show(extras.butterfly, has('butterfly'), (s) => {
     s.position.set(flight.x, flight.y, 0.9);
@@ -663,6 +689,8 @@ function animate(now) {
   });
   // Nightcap on for sleeping; it takes the party hat's or bow's place.
   nightcap.visible = asleep;
+  scarf.visible = creature.dataset.weather === 'snow';
+  umbrella.visible = creature.dataset.weather === 'rain' && !asleep && !dragged;
   for (const name of ['hat', 'bow', 'santa', 'crown', 'wizard']) accessories[name].visible = !asleep && creature.dataset.accessory === name;
   show(extras.heart, has('love', 'shy'), (s) => s.position.set(1.05, 1.6 + wave(t, 1.2) * 0.1, 0.5));
   show(extras.sparkle, has('happy', 'excited', 'wink'), (s, i) => {

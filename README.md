@@ -81,6 +81,18 @@ Rub the mouse back and forth over the pet to stroke it. A Santa hat appears in l
 
 Say "remember that I like iced coffee"; delete facts under **What I remember**. Saved facts are sent to whichever AI answers you, including an online one if you use it. In chat, the file button summarises a text file (first 4000 characters).
 
+## Menu, ball and water
+
+The right-click menu is grouped: Play and care, Helpers, Look, Movement, Alerts and power, Voice and AI. **Play ball** tosses a ball around. Water reminders have a **Drank one** button, and **Today** counts your glasses.
+
+## Weather
+
+Snow, rain, blossom petals or autumn leaves fall across the screen; clicks pass straight through. It follows the season by default: change or turn it off under **Weather** in the right-click menu. Mochi wears a scarf in snow and holds an umbrella in rain.
+
+## Look at my screen
+
+In chat, type a question (or nothing) and press the eyes button. Mochi takes one picture of the screen and asks a local Ollama model that can see images, such as `gemma4`. The picture is not saved and never goes online. **Fireworks** show on New Year and Khmer New Year, or choose them under **Weather**.
+
 ## Controls
 
 | Do this | What happens |

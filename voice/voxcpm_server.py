@@ -14,6 +14,7 @@ from pathlib import Path
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
 import soundfile as sf
+import torch
 from voxcpm import VoxCPM
 
 STYLE = "(A cute little cartoon creature, high, soft and cheerful voice)"
@@ -25,7 +26,8 @@ TOKEN = os.environ.get("MOCHI_VOICE_TOKEN", "")
 
 
 def generate(model, text, **extra):
-    return model.generate(text=text, cfg_value=2.0, inference_timesteps=10, seed=42, **extra)
+    torch.manual_seed(42)  # keeps the delivery steady from one line to the next
+    return model.generate(text=text, cfg_value=2.0, inference_timesteps=10, **extra)
 
 
 def main():

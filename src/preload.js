@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('pet', {
   transcribe: (wav) => ipcRenderer.invoke('transcribe', wav),
   saveKey: (service, key) => ipcRenderer.invoke('save-key', service, key),
   openKeyPage: (service) => ipcRenderer.send('open-key-page', service),
+  look: (question) => ipcRenderer.invoke('look', question),
   file: () => ipcRenderer.invoke('file'),
   clip: (kind) => ipcRenderer.invoke('clip', kind),
   addTask: (text) => ipcRenderer.send('add-task', text),

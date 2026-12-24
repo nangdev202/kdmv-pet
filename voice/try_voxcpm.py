@@ -29,7 +29,8 @@ print(f"load: {time.time() - start:.1f} s", flush=True)
 
 for name, text in SAMPLES.items():
     start = time.time()
-    wav = model.generate(text=STYLE + text, cfg_value=2.0, inference_timesteps=10, seed=42)
+    torch.manual_seed(42)  # the same voice every run
+    wav = model.generate(text=STYLE + text, cfg_value=2.0, inference_timesteps=10)
     seconds = time.time() - start
     rate = model.tts_model.sample_rate
     sf.write(out / f"{name}.wav", wav, rate)

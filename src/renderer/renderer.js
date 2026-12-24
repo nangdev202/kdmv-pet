@@ -26,7 +26,7 @@ let running = false;
 // The flat drawing has fewer faces, so new moods borrow the closest one.
 const FLAT = {
   excited: 'happy', dancing: 'happy', jumping: 'happy', spinning: 'happy', wink: 'happy', stretching: 'happy',
-  yawning: 'sleepy', crying: 'sad', dizzy: 'surprised', shy: 'love', curious: 'surprised', butterfly: 'happy',
+  yawning: 'sleepy', crying: 'sad', dizzy: 'surprised', shy: 'love', curious: 'surprised', butterfly: 'happy', ball: 'happy',
 };
 let press = null; // pointer is down on the pet
 let landing = false;
@@ -205,6 +205,12 @@ $('keyform').addEventListener('submit', async (event) => {
 for (const button of document.querySelectorAll('[data-clip]')) {
   button.addEventListener('click', () => ask(() => window.pet.clip(button.dataset.clip)));
 }
+$('see').addEventListener('click', () => {
+  if (answering) return;
+  const question = input.value.trim();
+  input.value = '';
+  ask(() => window.pet.look(question));
+});
 $('file').addEventListener('click', () => ask(() => window.pet.file()));
 $('task').addEventListener('click', () => {
   if (!input.value.trim()) return say('Type a task in the box first, then press 📝.');
@@ -237,7 +243,7 @@ window.pet.on('partial', ({ text }) => {
 
 window.pet.on('state', (state) => {
   ({ mood, sleeping, petName, threeD } = state);
-  Object.assign(creature.dataset, { theme: state.theme, accessory: state.accessory, food: state.food, kind: state.kind });
+  Object.assign(creature.dataset, { theme: state.theme, accessory: state.accessory, food: state.food, kind: state.kind, weather: state.weather });
   if (state.activity !== activity) {
     activity = state.activity;
     planFidget();
@@ -266,7 +272,7 @@ window.pet.on('look', ({ x, y }) => {
 
 const TRICKS = {
   dancing: 6000, jumping: 3300, spinning: 1400, wink: 2000, yawning: 2500, stretching: 2200,
-  curious: 3000, butterfly: 7000, excited: 3000, crying: 4000, dizzy: 3500, shy: 3000,
+  curious: 3000, butterfly: 7000, ball: 6000, excited: 3000, crying: 4000, dizzy: 3500, shy: 3000,
 };
 let petted = [];
 
@@ -287,7 +293,7 @@ function fidget() {
   if (reaction || sleeping || walking || answering || listening || speaking || press || !panel.hidden) return;
   const choices = mood === 'sleepy' ? ['yawning', 'yawning', 'stretching']
     : mood === 'sad' || mood === 'hungry' ? ['curious', 'crying']
-      : ['wink', 'wink', 'curious', 'curious', 'curious', 'stretching', 'stretching', 'yawning', 'jumping', 'excited', 'dancing', 'spinning', 'butterfly'];
+      : ['wink', 'wink', 'curious', 'curious', 'curious', 'stretching', 'stretching', 'yawning', 'jumping', 'excited', 'dancing', 'spinning', 'butterfly', 'ball'];
   const fresh = choices.filter((c) => c !== lastPick);
   const pool = fresh.length ? fresh : choices;
   const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -309,6 +315,8 @@ window.pet.on('react', (what) => {
     react(petted.length >= 4 ? 'shy' : 'love', 2000);
   } else if (TRICKS[what]) {
     react(what, TRICKS[what]);
+  } else if (what === 'water') {
+    react('happy', 2000);
   } else if (what === 'land') {
     landing = true;
     render();
@@ -330,12 +338,16 @@ function alertButton(label, action) {
   bubble.appendChild(button);
 }
 
-window.pet.on('alert', ({ text, snooze, sound, quiet }) => {
+window.pet.on('alert', ({ text, snooze, sound, quiet, action }) => {
   say(text, snooze ? 120000 : 30000);
   if (snooze) {
     bubble.appendChild(document.createElement('br'));
     for (const minutes of [3, 5, 10]) alertButton(`+${minutes}m`, () => window.pet.timer(minutes, snooze));
     alertButton('OK');
+  }
+  if (action === 'water') {
+    bubble.appendChild(document.createElement('br'));
+    alertButton('Drank one', () => window.pet.care('water'));
   }
   if (sound) voiceIO.chime();
   react('surprised', 1200);

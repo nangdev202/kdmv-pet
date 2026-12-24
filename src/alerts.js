@@ -54,7 +54,7 @@ function createMonitor() {
       }
       if (settings.waterMinutes && sinceWater >= settings.waterMinutes) {
         sinceWater = 0;
-        say('💧 Time for a sip of water!');
+        events.push({ type: 'say', text: '💧 Time for a sip of water!', notify: false, action: 'water' });
       }
     }
 

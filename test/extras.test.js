@@ -31,6 +31,14 @@ test('facts are remembered once and can be forgotten', async () => {
   assert.strictEqual(facts.length, 0);
 });
 
+test('weather follows the season unless one is chosen', () => {
+  const month = (m) => extras.weatherFor('season', new Date(2026, m - 1, 10));
+  assert.deepStrictEqual([1, 4, 8, 11, 12].map(month), ['snow', 'petals', 'rain', 'leaves', 'snow']);
+  assert.strictEqual(extras.weatherFor('off', new Date()), 'off');
+  assert.strictEqual(extras.weatherFor('season', new Date(2026, 11, 31)), 'fireworks');
+  assert.strictEqual(extras.weatherFor('season', new Date(2027, 3, 14)), 'fireworks');
+});
+
 test('levels rise and copied text is marked as material', () => {
   assert.deepStrictEqual([0, 19, 20, 80].map(extras.levelFor), [1, 1, 2, 3]);
   assert.match(extras.clipPrompt('khmer', 'hi'), /[\u1780-\u17FF]/);
