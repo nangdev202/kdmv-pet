@@ -39,6 +39,22 @@ test('weather follows the season unless one is chosen', () => {
   assert.strictEqual(extras.weatherFor('season', new Date(2027, 3, 14)), 'fireworks');
 });
 
+test('the daily brief lists what is coming up', () => {
+  const now = new Date(2026, 0, 10, 8, 0).getTime();
+  const text = extras.brief({
+    hour: 8, petName: 'Mochi', now,
+    todos: ['a', 'b', 'c', 'd'].map((t) => ({ text: t })),
+    reminders: [{ at: now + 3600000, text: 'call' }, { at: now + 48 * 3600000, text: 'later' }],
+  });
+  assert.match(text, /Good morning/);
+  assert.match(text, /a, b, c and 1 more/);
+  assert.match(text, /call/);
+  assert.doesNotMatch(text, /later/);
+  assert.strictEqual(extras.elapsed(3725000), '1:02:05');
+  assert.strictEqual(extras.findFavorite([{ name: 'Report 2026' }], 'report').name, 'Report 2026');
+  assert.strictEqual(extras.findFavorite([{ name: 'x' }], ''), null);
+});
+
 test('levels rise and copied text is marked as material', () => {
   assert.deepStrictEqual([0, 19, 20, 80].map(extras.levelFor), [1, 1, 2, 3]);
   assert.match(extras.clipPrompt('khmer', 'hi'), /[\u1780-\u17FF]/);

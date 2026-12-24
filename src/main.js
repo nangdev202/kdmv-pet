@@ -34,6 +34,8 @@ let data = {
   activity: 'calm',
   todos: [],
   memory: [],
+  favorites: [],
+  briefed: '',
   powerNap: true,
   drainMinutes: 3,
   napLength: '15-30', // seconds
@@ -71,6 +73,7 @@ let models = [];
 let voices = [];
 const cloudLists = {};
 let sleeping = false;
+let stopwatch = 0; // when it was started
 let sleepReason = null; // 'manual', 'away' (nobody at the PC) or 'power' (run down)
 let lastPower = Date.now();
 let napFill = 20; // how long the current nap takes to recharge
@@ -232,7 +235,64 @@ const memory = {
   },
 };
 
+async function openFavorite(favorite) {
+  const problem = await shell.openPath(favorite.path);
+  if (problem) announce(`I could not open ${favorite.name}: ${problem}`, true);
+  return problem;
+}
+
+// Only the user picks what goes on the list, through a normal file dialog.
+async function addFavorite(kind) {
+  const picked = await dialog.showOpenDialog(win, { title: 'Add a favourite', properties: [kind] });
+  if (picked.canceled || data.favorites.length >= 20) return;
+  const target = picked.filePaths[0];
+  data.favorites.push({ name: path.parse(target).name || target, path: target });
+  save();
+  announce('⭐ Added to your favourites.');
+}
+
+function favoritesMenu() {
+  const open = data.favorites.map((favorite) => ({ label: favorite.name, click: () => openFavorite(favorite) }));
+  return {
+    label: 'Favourites',
+    submenu: [
+      ...open,
+      ...(open.length ? [{ type: 'separator' }] : []),
+      { label: 'Add a file or app…', click: () => addFavorite('openFile') },
+      { label: 'Add a folder…', click: () => addFavorite('openDirectory') },
+      {
+        label: 'Remove',
+        enabled: open.length > 0,
+        submenu: data.favorites.map((favorite) => ({
+          label: favorite.name,
+          click: () => { data.favorites = data.favorites.filter((f) => f !== favorite); save(); },
+        })),
+      },
+    ],
+  };
+}
+
+function toggleStopwatch() {
+  if (stopwatch) announce(`⏱️ Stopped at ${extras.elapsed(Date.now() - stopwatch)}.`, true);
+  stopwatch = stopwatch ? 0 : Date.now();
+}
+
+// Shows the day's plan; speaks it unless quiet mode is on.
+function showBrief() {
+  win.showInactive();
+  send('alert', {
+    text: extras.brief({ hour: new Date().getHours(), petName: data.petName, todos: data.todos, reminders: data.reminders }),
+    quiet: data.quiet,
+  });
+}
+
 const env = {
+  async openFavorite(name) {
+    const favorite = extras.findFavorite(data.favorites, name);
+    if (!favorite) return `Error: no favourite like that. Saved: ${data.favorites.map((f) => f.name).join(', ') || 'none'}.`;
+    const problem = await openFavorite(favorite);
+    return problem ? `Error: ${problem}` : `Opened ${favorite.name}.`;
+  },
   memory,
   rename(name) {
     const clean = String(name || '').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').trim().slice(0, 20);
@@ -671,6 +731,7 @@ function badgeText() {
     const left = Math.max(0, Math.ceil((next - Date.now()) / 1000));
     parts.push(`⏰ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
   }
+  if (stopwatch) parts.push(`⏱ ${extras.elapsed(Date.now() - stopwatch)}`);
   {
     if (sleepReason === 'power') parts.push(`💤 ${Math.ceil((100 - data.stats.energy) / 100 * napFill)}s`);
     parts.push(`⚡ ${Math.round(data.stats.energy)}%`);
@@ -862,6 +923,9 @@ function menu() {
       { label: sleeping ? 'Wake up' : 'Sleep', click: () => setSleeping(!sleeping) },
     ]),
     group('Helpers', [
+      { label: 'Brief me', click: showBrief },
+      { label: stopwatch ? 'Stop stopwatch' : 'Start stopwatch', click: toggleStopwatch },
+      favoritesMenu(),
       ...pick('Focus timer', 'Reminders', 'To-do list', 'What I remember', 'Today'),
       ...pick('Open'),
     ]),
@@ -992,6 +1056,7 @@ function brainMenu() {
 
 ipcMain.on('ready', sendState);
 ipcMain.on('menu', showMenu);
+ipcMain.on('copy', (_event, text) => clipboard.writeText(String(text).slice(0, 20000)));
 ipcMain.on('battery', (_event, value) => {
   battery = { level: Math.round(Number(value.level) * 100), charging: Boolean(value.charging) };
 });
@@ -1264,9 +1329,16 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     win.webContents.once('did-finish-load', applySize);
     win.on('closed', () => app.quit());
-    win.webContents.once('did-finish-load', () => setTimeout(
-      () => send('alert', { text: extras.greeting(new Date().getHours(), data.petName, data.todos.length) }), 1500,
-    ));
+    win.webContents.once('did-finish-load', () => setTimeout(() => {
+      const today = new Date().toDateString();
+      if (data.briefed === today) {
+        send('alert', { text: extras.greeting(new Date().getHours(), data.petName, data.todos.length) });
+        return;
+      }
+      data.briefed = today;
+      save();
+      showBrief();
+    }, 1500));
 
     const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
     tray = new Tray(icon);

@@ -129,6 +129,10 @@ async function ask(request) {
   answering = false;
   thinking = false;
   say([reply.text || 'Done!', reply.note].filter(Boolean).join('\n\n'));
+  if (reply.text) {
+    bubble.appendChild(document.createElement('br'));
+    alertButton('📋 Copy', () => window.pet.copy(reply.text));
+  }
   react(reply.emotion || 'happy', 5000);
   speak(reply.text || 'Done!');
 }

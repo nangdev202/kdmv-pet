@@ -75,6 +75,11 @@ const definitions = [
     parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
   },
   {
+    name: 'open_favorite',
+    description: 'Open one of the files, folders or apps the user saved as a favourite, found by name.',
+    parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+  },
+  {
     name: 'open_app',
     description: 'Open an app on this PC.',
     parameters: {
@@ -155,6 +160,9 @@ async function run(name, args, env) {
   if (name === 'forget') {
     const gone = env.memory.remove(args.text);
     return gone ? `Forgot: ${gone}` : 'Error: I have no saved fact like that.';
+  }
+  if (name === 'open_favorite') {
+    return env.openFavorite(args.name);
   }
   if (name === 'open_app') {
     const app = APPS[String(args.name || '').toLowerCase()];

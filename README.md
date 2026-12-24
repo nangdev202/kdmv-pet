@@ -93,6 +93,10 @@ Snow, rain, blossom petals or autumn leaves fall across the screen; clicks pass 
 
 In chat, type a question (or nothing) and press the eyes button. Mochi takes one picture of the screen and asks a local Ollama model that can see images, such as `gemma4`. The picture is not saved and never goes online. **Fireworks** show on New Year and Khmer New Year, or choose them under **Weather**.
 
+## Helpers
+
+Answers have a **Copy** button. Under **Helpers**: **Brief me** (also shown on the first start each day), a stopwatch, and **Favourites**, your own files, folders and apps, which you can also open by asking.
+
 ## Controls
 
 | Do this | What happens |

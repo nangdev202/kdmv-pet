@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('pet', {
     if (CHANNELS.includes(channel)) ipcRenderer.on(channel, (_event, payload) => handler(payload));
   },
   ready: () => ipcRenderer.send('ready'),
+  copy: (text) => ipcRenderer.send('copy', text),
   menu: () => ipcRenderer.send('menu'),
   battery: (value) => ipcRenderer.send('battery', value),
   care: (action) => ipcRenderer.send('care', action),
