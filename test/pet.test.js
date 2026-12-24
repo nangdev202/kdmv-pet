@@ -28,6 +28,8 @@ test('emotion tag is split off, and a half tag is held back', () => {
   assert.deepStrictEqual(parseEmotion('[hap'), { emotion: null, text: '' });
   assert.deepStrictEqual(parseEmotion('[weird] ok'), { emotion: 'idle', text: 'ok' });
   assert.deepStrictEqual(parseEmotion('plain'), { emotion: null, text: 'plain' });
+  assert.deepStrictEqual(parseEmotion('Saved it! [happy]'), { emotion: 'happy', text: 'Saved it!' });
+  assert.deepStrictEqual(parseEmotion('see item [2]'), { emotion: null, text: 'see item [2]' });
 });
 
 test('tools refuse anything outside their lists', async () => {

@@ -77,6 +77,10 @@ The right-click menu has **Size** and **Quiet mode** (no sounds, speech or chatt
 
 Rub the mouse back and forth over the pet to stroke it. A Santa hat appears in late December (turn off **Holiday outfits** under Accessory). A crown unlocks at friendship level 3 and a wizard hat at level 5. **Start with Windows** is in the right-click menu.
 
+## Memory and files
+
+Say "remember that I like iced coffee"; delete facts under **What I remember**. Saved facts are sent to whichever AI answers you, including an online one if you use it. In chat, the file button summarises a text file (first 4000 characters).
+
 ## Controls
 
 | Do this | What happens |

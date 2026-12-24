@@ -20,6 +20,17 @@ test('holiday outfit only fills an empty slot in late December', () => {
   assert.strictEqual(extras.outfit('none', new Date(2027, 0, 2), true), 'none');
 });
 
+test('facts are remembered once and can be forgotten', async () => {
+  const facts = [];
+  const env = { memory: { add: (f) => extras.remember(facts, f), remove: (t) => extras.forget(facts, t) } };
+  await tools.run('remember', { fact: 'Likes   iced coffee' }, env);
+  await tools.run('remember', { fact: 'Likes iced coffee' }, env);
+  assert.deepStrictEqual(facts, ['Likes iced coffee']);
+  assert.match(await tools.run('forget', { text: '' }, env), /^Error/);
+  assert.match(await tools.run('forget', { text: 'coffee' }, env), /Forgot/);
+  assert.strictEqual(facts.length, 0);
+});
+
 test('levels rise and copied text is marked as material', () => {
   assert.deepStrictEqual([0, 19, 20, 80].map(extras.levelFor), [1, 1, 2, 3]);
   assert.match(extras.clipPrompt('khmer', 'hi'), /[\u1780-\u17FF]/);

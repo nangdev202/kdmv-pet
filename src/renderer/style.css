@@ -78,7 +78,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 #timers { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; }
 #timers button { padding: 2px 8px; }
 #clip { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; }
-#clip button { padding: 2px 6px; }
+#clip button { padding: 2px 5px; }
+#clip span { white-space: nowrap; }
 #panel.keys #timers, #panel.keys #clip, #panel.keys #stats { display: none; }
 #actions button { padding: 4px 9px; white-space: nowrap; }
 #service { font: inherit; max-width: 100%; }

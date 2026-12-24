@@ -65,6 +65,16 @@ const definitions = [
     parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
   },
   {
+    name: 'remember',
+    description: 'Save a lasting fact about the user, only when they ask you to remember it or tell you their name or preference.',
+    parameters: { type: 'object', properties: { fact: { type: 'string' } }, required: ['fact'] },
+  },
+  {
+    name: 'forget',
+    description: 'Delete a saved fact, found by part of its text.',
+    parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+  },
+  {
     name: 'open_app',
     description: 'Open an app on this PC.',
     parameters: {
@@ -138,6 +148,13 @@ async function run(name, args, env) {
   if (name === 'rename_pet') {
     const clean = env.rename(args.name);
     return clean ? `Your name is now ${clean}.` : 'Error: that name has no letters in it.';
+  }
+  if (name === 'remember') {
+    return env.memory.add(args.fact) ? `Saved: ${args.fact}` : 'Error: nothing to save, or memory is full.';
+  }
+  if (name === 'forget') {
+    const gone = env.memory.remove(args.text);
+    return gone ? `Forgot: ${gone}` : 'Error: I have no saved fact like that.';
   }
   if (name === 'open_app') {
     const app = APPS[String(args.name || '').toLowerCase()];

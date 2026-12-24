@@ -424,6 +424,7 @@ const extras = {
   zzz: [sprite('z', 0.34, '#5b6bd8'), sprite('z', 0.42, '#5b6bd8'), sprite('Z', 0.5, '#5b6bd8')],
   dots: [0.22, 0.28, 0.36].map((size) => sprite('●', size, '#ffffff', '#2d3142')),
   food: ['🍙', '🍎', '🍰', '🍵'].map((emoji) => sprite(emoji, 0.6)),
+  butterfly: [sprite('🦋', 0.5)],
   dream: ['🍙', '⭐', '🌸', '🍰'].map((emoji) => sprite(emoji, 0.42)),
   heart: [sprite('💗', 0.55)],
   notes: [sprite('♪', 0.42, '#7b5cd6'), sprite('♫', 0.46, '#e0608a')],
@@ -579,7 +580,14 @@ function animate(now) {
   body.scale.set(pose.sx, pose.sy, pose.sx);
 
   // Turn towards the cursor or the way it is going; spin and look around.
-  const look = window.petLook || { x: 0, y: 0 };
+  let look = window.petLook || { x: 0, y: 0 };
+  const flight = { x: Math.sin(age * 1.6) * 1.35, y: 1.75 + Math.sin(age * 3.1) * 0.25 };
+  if (has('butterfly')) look = { x: flight.x, y: -0.8 };
+  face.position.x = ease(face.position.x, has('butterfly') ? flight.x * 0.05 : 0, 8, dt);
+  show(extras.butterfly, has('butterfly'), (s) => {
+    s.position.set(flight.x, flight.y, 0.9);
+    s.scale.set(0.5 * (0.55 + Math.abs(wave(t, 0.3)) * 0.45), 0.5, 1); // flapping
+  });
   if (has('spinning') && age < 1.3) {
     pose.turn = THREE.MathUtils.smoothstep(age / 1.3, 0, 1) * Math.PI * 2;
   } else {

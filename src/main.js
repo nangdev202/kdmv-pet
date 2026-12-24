@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, Tray, Notification, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, Tray, Notification, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, shell } = require('electron');
 const { execFile, spawn } = require('node:child_process');
 const os = require('node:os');
 const fs = require('node:fs');
@@ -33,6 +33,7 @@ let data = {
   threeD: true,
   activity: 'calm',
   todos: [],
+  memory: [],
   powerNap: true,
   drainMinutes: 3,
   napLength: '15-30', // seconds
@@ -213,7 +214,21 @@ const todos = {
   list: () => data.todos,
 };
 
+const memory = {
+  add(fact) {
+    const added = extras.remember(data.memory, fact);
+    if (added) save();
+    return added;
+  },
+  remove(text) {
+    const gone = extras.forget(data.memory, text);
+    if (gone) save();
+    return gone;
+  },
+};
+
 const env = {
+  memory,
   rename(name) {
     const clean = String(name || '').replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').trim().slice(0, 20);
     if (!clean) return '';
@@ -375,6 +390,12 @@ function helperMenu() {
         label: name[0].toUpperCase() + name.slice(1),
         click: () => env.launch(target).catch((error) => announce(`I could not open it: ${error.message}`)),
       })),
+    },
+    {
+      label: 'What I remember',
+      submenu: data.memory.length
+        ? data.memory.map((fact) => ({ label: `Forget: ${fact.slice(0, 60)}`, click: () => memory.remove(fact) }))
+        : [{ label: 'Nothing yet. Say "remember that..." in chat.', enabled: false }],
     },
     {
       label: 'To-do list',
@@ -715,7 +736,7 @@ function menu() {
     { label: 'Play', click: () => { care('play'); trick('running'); } },
     {
       label: 'Do a trick',
-      submenu: Object.entries({ running: 'Run', dancing: 'Dance', jumping: 'Jump', spinning: 'Spin', wink: 'Wink and wave', stretching: 'Stretch', yawning: 'Yawn', shy: 'Be shy', crying: 'Cry', dizzy: 'Get dizzy' })
+      submenu: Object.entries({ running: 'Run', dancing: 'Dance', jumping: 'Jump', spinning: 'Spin', wink: 'Wink and wave', stretching: 'Stretch', yawning: 'Yawn', butterfly: 'Call a butterfly', shy: 'Be shy', crying: 'Cry', dizzy: 'Get dizzy' })
         .map(([name, label]) => ({ label, click: () => trick(name) })),
     },
     { label: sleeping ? 'Wake up' : 'Sleep', click: () => setSleeping(!sleeping) },
@@ -965,6 +986,7 @@ async function respond(message, { providers = brains(), remember = true } = {}) 
           stats: data.stats,
           history: messages,
           useTools: remember,
+          facts: remember ? data.memory : [],
           env,
           onText: (partial) => send('partial', partial),
         });
@@ -1000,6 +1022,29 @@ ipcMain.handle('clip', (_event, kind) => {
   // Copied text may be private: with local-first it never falls back to an online service.
   const providers = data.provider === 'auto' ? ['ollama'] : [data.provider];
   return respond(extras.clipPrompt(kind, text), { providers, remember: false });
+});
+
+ipcMain.handle('file', async () => {
+  const picked = await dialog.showOpenDialog(win, {
+    title: 'Pick a text file to summarise',
+    properties: ['openFile'],
+    filters: [{ name: 'Text files', extensions: ['txt', 'md', 'csv', 'log', 'json', 'js', 'py', 'html', 'srt'] }],
+  });
+  if (picked.canceled) return { emotion: 'idle', text: 'Okay, maybe later.' };
+  let text;
+  try {
+    const file = picked.filePaths[0];
+    if (fs.statSync(file).size > 1_000_000) return { emotion: 'surprised', text: 'That file is too big for me. Pick one under 1 MB.' };
+    text = fs.readFileSync(file, 'utf8').trim();
+  } catch (error) {
+    return { emotion: 'sad', text: `I could not read it: ${error.message}` };
+  }
+  if (!text) return { emotion: 'curious', text: 'That file is empty.' };
+  // Like copied text: private, so no online fallback, no tools and no memory.
+  const providers = data.provider === 'auto' ? ['ollama'] : [data.provider];
+  const reply = await respond(extras.clipPrompt('summary', text), { providers, remember: false });
+  const part = text.length > 4000 ? '\n\n(I only read the first 4000 characters.)' : '';
+  return { ...reply, text: reply.text + part };
 });
 
 ipcMain.on('add-task', (_event, text) => {
