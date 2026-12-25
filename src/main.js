@@ -836,6 +836,28 @@ function everyMinute() {
 // Run from source, Windows has to start Electron and tell it where the app is.
 const loginItem = () => ({ path: process.execPath, args: app.isPackaged ? [] : [`"${app.getAppPath()}"`] });
 
+function startsWithWindows() {
+  const settings = app.getLoginItemSettings(loginItem());
+  if (process.platform !== 'win32') return settings.openAtLogin;
+  // Another app can use the same Electron executable.
+  return settings.openAtLogin && settings.launchItems.some(
+    (entry) => entry.name === 'KdmvPets' && entry.scope === 'user' && entry.enabled
+  );
+}
+
+function toggleStartup(item) {
+  const requested = item.checked;
+  try {
+    app.setLoginItemSettings({ ...loginItem(), openAtLogin: requested, enabled: requested });
+    item.checked = startsWithWindows();
+    if (item.checked === requested) return;
+  } catch (error) {
+    console.error('Failed to change startup settings', error);
+    item.checked = !requested;
+  }
+  dialog.showErrorBox('KdmvPets startup', 'Could not change automatic startup. Check Startup apps in Windows Settings.');
+}
+
 function menu() {
   const helpers = helperMenu();
   const pick = (...labels) => labels.map((label) => helpers.find((item) => item.label === label));
@@ -943,8 +965,8 @@ function menu() {
     {
       label: 'Start with Windows',
       type: 'checkbox',
-      checked: app.getLoginItemSettings(loginItem()).openAtLogin,
-      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, ...loginItem() }),
+      checked: startsWithWindows(),
+      click: toggleStartup,
     },
     { label: `Hide or show ${data.petName}`, accelerator: HIDE_SHORTCUT, click: toggleHidden },
     { label: 'Quit', click: () => app.quit() },

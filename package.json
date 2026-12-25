@@ -4,6 +4,7 @@
   "description": "A desktop pet with moods and a local AI assistant",
   "main": "src/main.js",
   "scripts": {
+    "build": "node scripts/build.js",
     "start": "electron .",
     "test": "node --test"
   },
