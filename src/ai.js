@@ -6,7 +6,7 @@ const path = require('node:path');
 const tools = require('./tools');
 
 const HOST = 'http://127.0.0.1:11434';
-const EMOTIONS = ['happy', 'sad', 'surprised', 'love', 'angry', 'idle', 'excited', 'shy', 'curious', 'wink'];
+const EMOTIONS = ['happy', 'sad', 'surprised', 'love', 'angry', 'idle', 'excited', 'shy', 'curious', 'wink', 'proud', 'laughing', 'scared', 'confused', 'bored', 'celebrating'];
 const MAX_TOOL_ROUNDS = 4;
 
 // Online services, all spoken to in the OpenAI chat format.

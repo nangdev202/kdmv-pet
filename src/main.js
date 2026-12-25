@@ -964,7 +964,7 @@ function menu() {
       { label: 'Play ball', click: () => { if (care('play')) trick('ball'); } },
       {
         label: 'Do a trick',
-        submenu: Object.entries({ running: 'Run', dancing: 'Dance', jumping: 'Jump', spinning: 'Spin', wink: 'Wink and wave', stretching: 'Stretch', yawning: 'Yawn', butterfly: 'Call a butterfly', shy: 'Be shy', crying: 'Cry', dizzy: 'Get dizzy' })
+        submenu: Object.entries({ running: 'Run', dancing: 'Dance', jumping: 'Jump', spinning: 'Spin', wink: 'Wink and wave', stretching: 'Stretch', yawning: 'Yawn', butterfly: 'Call a butterfly', shy: 'Be shy', crying: 'Cry', dizzy: 'Get dizzy', proud: 'Be proud', laughing: 'Laugh', scared: 'Get scared', confused: 'Be confused', bored: 'Be bored', celebrating: 'Celebrate' })
           .map(([name, label]) => ({ label, click: () => trick(name) })),
       },
       { label: 'Log a glass of water', click: () => care('water') },

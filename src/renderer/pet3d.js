@@ -653,6 +653,12 @@ const extras = {
   notes: [sprite('♪', 0.42, '#7b5cd6'), sprite('♫', 0.46, '#e0608a')],
   tears: [sprite('💧', 0.24), sprite('💧', 0.24)],
   stars: [0, 1, 2].map(() => sprite('★', 0.28, '#ffd25a', '#c9861a')),
+  proud: [sprite('🏅', 0.5)],
+  laughing: [sprite('😂', 0.45)],
+  scared: [sprite('💦', 0.4)],
+  confused: [sprite('?', 0.6, '#5b6bd8')],
+  bored: [sprite('…', 0.6, '#5b6bd8')],
+  celebrating: [sprite('🎉', 0.5), sprite('🎊', 0.45)],
   dust: [0, 1, 2].map(() => sprite('●', 0.3, '#e8e6df', '#b9b6ac')),
   bubble: [sprite('○', 0.5, '#8fc2f5', '#ffffff')],
   sparkle: [sprite('✦', 0.32, '#ffd25a', '#c9861a'), sprite('✦', 0.24, '#ffd25a', '#c9861a')],
@@ -724,12 +730,12 @@ function animate(now) {
 
   // ---- face ----
   const eye = has('dizzy') ? 'dizzy' : has('wink') ? 'wink' : has('love') ? 'hearts'
-    : has('happy', 'eating', 'dancing', 'jumping', 'spinning') ? 'joy'
+    : has('happy', 'eating', 'dancing', 'jumping', 'spinning', 'proud', 'laughing', 'celebrating') ? 'joy'
       : asleep || has('yawning', 'crying', 'stretching', 'shy') ? 'closed' : 'open';
   const mouth = has('yawning') ? 'yawn'
-    : has('talking', 'happy', 'love', 'excited', 'dancing', 'jumping', 'spinning') ? 'grin'
-      : has('sad', 'hungry', 'angry', 'crying') ? 'frown'
-        : has('surprised', 'curious', 'eating', 'dizzy', 'running') || dragged || asleep ? 'o' : 'smile';
+    : has('talking', 'happy', 'love', 'excited', 'dancing', 'jumping', 'spinning', 'laughing', 'celebrating') ? 'grin'
+      : has('sad', 'hungry', 'angry', 'crying', 'confused', 'bored') ? 'frown'
+        : has('surprised', 'curious', 'eating', 'dizzy', 'running', 'scared') || dragged || asleep ? 'o' : 'smile';
   if (eye !== shownEye) {
     shownEye = eye;
     eyeSince = t;
@@ -744,8 +750,8 @@ function animate(now) {
   brows.visible = has('angry');
 
   // How far the eyes are open: wide, normal, half shut or mid blink.
-  const wide = has('surprised', 'excited', 'curious') ? 1.22 : 1;
-  const lids = has('sleepy') ? 0.42 + wave(t, 5) * 0.1 : 1;
+  const wide = has('surprised', 'excited', 'curious', 'scared') ? 1.22 : 1;
+  const lids = has('sleepy') ? 0.42 + wave(t, 5) * 0.1 : has('bored') ? 0.45 : 1;
   const blink = t % 4.5 > 4.35 || (t % 11 > 10.6 && t % 11 < 10.72) ? 0.1 : 1;
   for (const open of blinkers) open.scale.set(wide, wide * lids * blink, wide);
   for (const cheek of cheeks) cheek.scale.setScalar(has('shy', 'love') ? 1.45 : 1);
@@ -803,6 +809,25 @@ function animate(now) {
     x = wave(t + 0.22, 0.9) * 0.1;
   }
   if (has('sleepy')) tilt = wave(t, 5) * 0.07;
+  if (has('proud')) {
+    sy += 0.07;
+    sx -= 0.02;
+  }
+  if (has('laughing')) {
+    lift = Math.abs(wave(t, 0.4)) * 0.07;
+    tilt = wave(t, 1.6) * 0.1;
+  }
+  if (has('scared')) {
+    x = wave(t, 0.12) * 0.04;
+    sy -= 0.08;
+    sx += 0.03;
+  }
+  if (has('confused')) tilt = 0.16 + wave(t, 2.4) * 0.03;
+  if (has('bored')) {
+    sy -= 0.05;
+    tilt = wave(t, 6) * 0.06;
+  }
+  if (has('celebrating')) lift = Math.abs(wave(t, 0.8)) * 0.22;
   if (asleep) {
     sy -= 0.14;
     sx += 0.08;
@@ -873,12 +898,15 @@ function animate(now) {
     const side = i ? 1 : -1;
     let out = 0.32 + wave(t, 2.8) * 0.05;
     let swing = 0;
-    if (has('happy', 'love', 'surprised', 'jumping')) out = 1.9 + wave(t + i * 0.3, 0.6) * 0.3;
+    if (has('happy', 'love', 'surprised', 'jumping', 'celebrating')) out = 1.9 + wave(t + i * 0.3, 0.6) * 0.3;
     if (has('excited')) out = 1.8 + wave(t + i * 0.15, 0.3) * 0.6;
     if (has('dancing')) out = 1.2 + side * wave(t, 1) * 1.1;
     if (has('stretching', 'yawning')) out = 0.3 + pulse(age, 2.2) * 2.3;
     if (dragged || has('dizzy')) out = 1.3 + wave(t + i * 0.25, 0.5) * 0.6;
-    if (asleep || has('sad', 'sleepy')) out = 0.12;
+    if (asleep || has('sad', 'sleepy', 'bored')) out = 0.12;
+    if (has('proud')) out = 0.9;
+    if (has('confused') && i) out = 2.2;
+    if (has('scared', 'laughing')) swing = -1;
     if (walking) swing = wave(t + i * 0.25, 0.5) * 0.7;
     if (running) {
       out = 0.7;
@@ -895,7 +923,7 @@ function animate(now) {
     arm.rotation.x = ease(arm.rotation.x, swing, 18, dt);
   });
 
-  const droopy = asleep || has('sad', 'sleepy', 'hungry', 'crying');
+  const droopy = asleep || has('sad', 'sleepy', 'hungry', 'crying', 'scared', 'bored');
   const bounce = running ? direction * 0.5 : has('excited', 'dancing') ? wave(t, 0.5) * 0.4 : wave(t, 3.4) * 0.13;
   sprout.rotation.z = ease(sprout.rotation.z, droopy ? -0.6 : bounce, 7, dt);
 
@@ -941,6 +969,10 @@ function animate(now) {
     s.position.set(i ? 1.25 : -1.25, (i ? 1.3 : 1.65) + wave(t + i * 0.5, 1.6) * 0.1, 0.3);
     s.material.rotation = wave(t + i, 3) * 0.6;
   });
+  for (const name of ['proud', 'laughing', 'scared', 'confused', 'bored']) {
+    show(extras[name], has(name), (s) => s.position.set(1.05, 1.65 + wave(t, 1.2) * 0.08, 0.5));
+  }
+  show(extras.celebrating, has('celebrating'), (s, i) => s.position.set(i ? 1.15 : -1.15, 1.5 + wave(t + i * 0.4, 0.8) * 0.15, 0.4));
   show(extras.notes, has('dancing'), (s, i) => {
     const k = (t * 0.6 + i * 0.5) % 1;
     s.position.set((i ? 1 : -1) * (1.1 + k * 0.2), 1 + k * 0.9, 0.5);
