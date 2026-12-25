@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('pet', {
   ignoreMouse: (ignore) => ipcRenderer.send('ignore-mouse', ignore),
   chatOpen: (open) => ipcRenderer.send('chat-open', open),
   chat: (message) => ipcRenderer.invoke('chat', message),
+  singVoice: (words) => ipcRenderer.invoke('sing-voice', words),
   speak: (text, trying) => ipcRenderer.invoke('speak', text, trying),
   warmVoice: () => ipcRenderer.send('warm-voice'),
   setSetting: (key, value) => ipcRenderer.send('set-setting', key, value),

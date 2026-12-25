@@ -150,10 +150,13 @@ function hush() {
   render();
 }
 
+let voicing = false; // a voice is being made
 async function speak(text, trying = false) {
   hush();
   const id = speechId;
+  voicing = true;
   const result = await window.pet.speak(text, trying);
+  voicing = false;
   if (id !== speechId) return;
   if (result.error) return say(`${text}\n\n(No voice: ${result.error})`);
   if (!result.audio && !result.local) return talk(Math.min(4000, text.length * 40));
@@ -219,6 +222,25 @@ for (const [id, icon, name] of PETS) {
   button.textContent = `${icon} ${name}`;
   $('pets').appendChild(button);
 }
+
+// The gallery of ready-made styles, each with a dab of its colours.
+for (const group of [null, ...new Set(STYLES.map((s) => s.group))]) {
+  if (group) $('gallery').appendChild(Object.assign(document.createElement('h4'), { textContent: group }));
+  for (const style of group ? STYLES.filter((s) => s.group === group) : [{ id: '', name: 'My own look' }]) {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: style.name });
+    Object.assign(button.dataset, { look: 'style', value: style.id });
+    if (style.id) {
+      button.style.setProperty('--dab', style.pattern === 'rainbow'
+        ? 'linear-gradient(#ff7b7b, #ffd85c, #7be08a, #6fc4ff, #b58cff)'
+        : `linear-gradient(135deg, ${style.color} 55%, ${style.second} 55%)`);
+    }
+    $('gallery').appendChild(button);
+  }
+}
+$('browse').addEventListener('click', () => {
+  const open = $('lookform').classList.toggle('browsing');
+  $('browse').textContent = open ? 'Back' : '50 styles';
+});
 
 // Marks the current choices in the Customize panel.
 let look = {};
@@ -474,7 +496,11 @@ window.pet.on('state', (state) => {
     activity = state.activity;
     planFidget();
   }
-  THEMES.custom = paletteFrom(state.color);
+  // A style's colours are used as they are.
+  THEMES.custom = findStyle(state.style)
+    ? { ...paletteFrom(state.color), skin: state.color, belly: blend(state.color, '#ffffff', 0.7), limb: blend(state.color, '#000000', 0.12) }
+    : paletteFrom(state.color);
+  creature.dataset.style = state.style;
   creature.dataset.color = state.color;
   creature.dataset.build = state.build;
   showChoices(state);
@@ -486,6 +512,7 @@ window.pet.on('state', (state) => {
   replyLanguage = state.settings.replyIn;
   if (sleeping || !effectTimer) petEffects.set(sleeping ? 'none' : state.effect);
   englishVoice = state.settings.englishVoice;
+  singVoice = state.settings.singVoice;
   for (const field of document.querySelectorAll('[data-setting]')) {
     const value = state.settings[field.dataset.setting];
     if (field.type === 'checkbox') field.checked = value;
@@ -557,20 +584,31 @@ function stopSinging() {
 }
 
 // Sings the named songs one after another, showing the words as it goes.
-function sing(ids) {
+let singVoice = true;
+async function sing(ids, waited = 0) {
   stopSinging();
-  // Let a spoken reply finish first.
-  if (speaking || answering) {
-    songTimers = [setTimeout(() => sing(ids), 500)];
+  // Let a reply be spoken first. It takes a moment to make, and a voice that never
+  // reports finishing must not keep the pet quiet for good.
+  if ((speaking || answering || voicing) && waited < 60) {
+    songTimers = [setTimeout(() => sing(ids, waited + 0.5), 500)];
     return;
   }
+  if (speaking) hush();
+  // Holds the place while the voice is prepared, so that Stop still works.
+  const turn = setTimeout(() => {}, 0);
+  songTimers = [turn];
+  let clips = {};
+  if (singVoice) {
+    const words = ids.flatMap((id) => arrange(id).notes.map((note) => note[3]));
+    clips = await window.pet.singVoice(words).catch((error) => (console.warn(error.message), {}));
+  }
+  if (songTimers[0] !== turn) return;
   let start = 0;
-  songTimers = [];
   for (const id of ids) {
     const { words, notes, seconds } = arrange(id);
     const later = (after, run) => songTimers.push(setTimeout(run, (start + after) * 1000));
     later(0, () => {
-      sfx.hum(notes);
+      sfx.hum(notes, clips);
       react('sing', seconds * 1000);
       showEffect('notes', seconds * 1000);
     });

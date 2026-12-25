@@ -36,6 +36,7 @@ function napSeconds(length, random = Math.random()) {
 const REWARDS = { crown: 3, wizard: 5 };
 
 const PETS = require('./renderer/pets');
+const { findStyle } = require('./renderer/styles');
 
 // Everything the Customize panel can change, and the values it accepts.
 const LOOKS = {
@@ -48,8 +49,10 @@ const LOOKS = {
 
 // Applies one change from the window. Returns false, changing nothing, if it is not allowed.
 function customize(data, key, value) {
+  if (key === 'style') return wearStyle(data, value);
   if (key === 'color') {
     if (!/^#[0-9a-f]{6}$/i.test(value)) return false;
+    data.style = '';
     data.color = value.toLowerCase();
     data.theme = 'custom';
     return true;
@@ -59,11 +62,34 @@ function customize(data, key, value) {
     const pet = PETS.find(([id]) => id === value);
     if (!pet) return false;
     data.kind = value;
-    return customize(data, 'color', pet[3]);
+    const { style } = data;
+    customize(data, 'color', pet[3]);
+    data.style = style || ''; // another pet keeps the style
+    return true;
   }
   if (!Object.hasOwn(LOOKS, key) || !LOOKS[key].includes(value)) return false;
   if (key === 'accessory' && levelFor(data.xp) < (REWARDS[value] || 0)) return false;
   data[key] = value;
+  if (key === 'theme') data.style = '';
+  return true;
+}
+
+// Puts on one of the ready-made styles, or with '' goes back to the look from before.
+function wearStyle(data, id) {
+  if (id === '') {
+    if (data.style) Object.assign(data, data.beforeStyle);
+    data.style = '';
+    return true;
+  }
+  const style = findStyle(id);
+  if (!style) return false;
+  if (!data.style) {
+    const { theme, color, build, accessory, effect } = data;
+    data.beforeStyle = { theme, color, build, accessory, effect };
+  }
+  // An accessory that is not earned yet is left off.
+  const accessory = levelFor(data.xp) < (REWARDS[style.accessory] || 0) ? 'none' : style.accessory;
+  Object.assign(data, { style: id, theme: 'custom', color: style.color, build: style.build, effect: style.effect, accessory });
   return true;
 }
 

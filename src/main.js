@@ -14,7 +14,9 @@ const extras = require('./extras');
 const usage = require('./usage');
 const scan = require('./scan');
 const { SKILLS, PET_SKILLS, FEELINGS } = require('./renderer/skills');
-const { SONGS } = require('./renderer/songs');
+const { SONGS, arrange } = require('./renderer/songs');
+const singing = require('./sing-voice');
+const { STYLES } = require('./renderer/styles');
 const khmer = require('./khmer');
 const { glide, fly, ACTIVITY } = require('./motion');
 
@@ -49,6 +51,8 @@ let data = {
   xp: 0,
   theme: 'mint',
   color: '#8fd6b1', // used by the 'custom' theme
+  style: '', // one of the ready-made styles, or '' for the user's own look
+  beforeStyle: null,
   accessory: 'none',
   size: 1,
   kind: 'sprout',
@@ -79,6 +83,7 @@ let data = {
   voiceStyle: 'normal',
   englishVoice: '', // a system voice by name; '' is the default
   hourlyChime: false,
+  singVoice: true, // sing the words aloud, not only the tune
   singEvery: 0, // minutes between songs it sings by itself; 0 is never
   effect: 'sparkles',
   fullChat: false, // show the meters and shortcut rows in the chat, not only the input
@@ -98,6 +103,7 @@ const SETTINGS = {
   englishVoice: null, // any voice name the window found
   hourlyChime: [true, false],
   singEvery: [0, 5, 10, 30],
+  singVoice: [true, false],
   effect: ['none', 'sparkles', 'hearts', 'notes', 'bubbles', 'fire', 'stars', 'electric', 'rainbow'],
   speakReplies: [true, false],
   wakeWord: [true, false],
@@ -183,6 +189,7 @@ const sendState = () => send('state', {
   kind: data.kind,
   sounds: data.sound && !data.quiet,
   color: data.color,
+  style: data.style,
   size: data.size,
   chosen: data.accessory,
   build: data.build,
@@ -1181,6 +1188,12 @@ function menu() {
       ...pick('Focus timer', 'Reminders', 'To-do list', 'What I remember', 'Today'),
       ...pick('Open'),
     ]),
+    group('Styles (50)', [
+      { label: 'My own look', type: 'checkbox', checked: !data.style, click: () => wear('') },
+      { type: 'separator' },
+      ...[...new Set(STYLES.map((s) => s.group))].map((name) => group(name, STYLES.filter((s) => s.group === name)
+        .map((s) => ({ label: s.name, type: 'checkbox', checked: data.style === s.id, click: () => wear(s.id) })))),
+    ]),
     group('Look', look),
     group('Weather', [
       ...choices('weather', { season: 'Match the season', off: 'Off', snow: 'Snow', rain: 'Rain', petals: 'Blossom petals', leaves: 'Autumn leaves', fireworks: 'Fireworks' }),
@@ -1222,6 +1235,12 @@ async function showMenu() {
 function modelFor(message) {
   if (!speech.hasKhmer(message) && data.replyIn !== 'km') return data.model;
   return models.find((m) => m.startsWith('gemma4') && !m.includes('cloud')) || data.model;
+}
+
+function wear(style) {
+  extras.customize(data, 'style', style);
+  save();
+  sendState();
 }
 
 // A menu of choices for one saved style setting.
@@ -1530,6 +1549,12 @@ ipcMain.on('add-task', (_event, text) => {
   if (todos.add(text)) announce('📝 Added to your list.');
 });
 
+const voiceFolder = () => path.join(app.getPath('userData'), 'singing');
+ipcMain.handle('sing-voice', (_event, words) => singing.clips(voiceFolder(), words));
+// Makes the singing voice ahead of time, so that the first song starts at once.
+const prepareSinging = () => singing.clips(voiceFolder(), Object.keys(SONGS).flatMap((id) => arrange(id).notes.map((note) => note[3])))
+  .catch((error) => console.warn(error.message));
+
 // Returns {audio} from VoxCPM2, {local: text} for the system voice, or nothing.
 ipcMain.handle('speak', async (_event, text, trying) => {
   const clean = speech.speakable(text);
@@ -1682,6 +1707,7 @@ if (!app.requestSingleInstanceLock()) {
 
     setInterval(frame, FRAME_MS);
     setInterval(lookAtCursor, 100);
+    if (data.singVoice) setTimeout(prepareSinging, 8000);
     setInterval(everySecond, 1000);
     setInterval(everyMinute, 60000);
     findBattery();

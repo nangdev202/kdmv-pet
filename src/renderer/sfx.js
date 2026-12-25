@@ -99,12 +99,66 @@ const sfx = (() => {
 
   // A song plays on a context of its own, so that closing it stops the song at once.
   let stage;
-  function hum(notes) {
+  function hum(notes, clips = {}) {
     quiet();
     if (!enabled) return;
     stage = new AudioContext();
-    SOUNDS.song = notes.map(([at, length, pitch]) => [at, length, pitch, pitch, 'triangle', 0.15, 6]);
+    const voiced = notes.some((note) => clips[note[3]]);
+    // Behind a voice the tune is only a soft accompaniment.
+    SOUNDS.song = notes.map(([at, length, pitch]) => [at, length, pitch, pitch, 'triangle', voiced ? 0.05 : 0.15, 6]);
     schedule(stage, 'song', 1);
+    if (voiced) voice(stage, notes, clips);
+  }
+
+  // The pitch a spoken clip is on, in Hz, from how soon its wave repeats in the loudest part.
+  function pitchOf(samples, rate) {
+    const size = Math.min(1600, samples.length >> 1);
+    let loudest = 0;
+    let from = 0;
+    for (let start = 0; start + size * 2 < samples.length; start += size >> 1) {
+      let power = 0;
+      for (let i = start; i < start + size; i++) power += samples[i] ** 2;
+      if (power > loudest) [loudest, from] = [power, start];
+    }
+    const scores = [];
+    for (let lag = Math.floor(rate / 400); lag <= rate / 120; lag++) {
+      let sum = 0;
+      for (let i = from; i < from + size && i + lag < samples.length; i++) sum += samples[i] * samples[i + lag];
+      scores.push([lag, sum]);
+    }
+    const best = Math.max(...scores.map(([, sum]) => sum));
+    const [lag] = scores.find(([, sum], i) => sum > best * 0.85 && sum >= (scores[i + 1]?.[1] ?? 0)) || [rate / 230];
+    return rate / lag;
+  }
+
+  const heard = {}; // syllable -> {buffer, pitch, onset}
+  async function voice(context, notes, clips) {
+    const began = context.currentTime;
+    for (const [syllable, bytes] of Object.entries(clips)) {
+      if (heard[syllable]) continue;
+      const buffer = await context.decodeAudioData(new Uint8Array(bytes).buffer);
+      const samples = buffer.getChannelData(0);
+      const onset = Math.max(0, samples.findIndex((v) => Math.abs(v) > 0.03)) / buffer.sampleRate;
+      heard[syllable] = { buffer, onset, pitch: pitchOf(samples, buffer.sampleRate) };
+    }
+    if (context !== stage) return; // stopped while getting ready
+    for (const [at, length, pitch, syllable] of notes) {
+      const clip = heard[syllable];
+      if (!clip || began + at < context.currentTime - 0.1) continue;
+      const source = context.createBufferSource();
+      const volume = context.createGain();
+      source.buffer = clip.buffer;
+      // An octave under the tune, where the voice still sounds like words.
+      source.playbackRate.value = Math.min(2.8, Math.max(0.7, pitch / 2 / clip.pitch));
+      const start = Math.max(context.currentTime, began + at);
+      const end = start + length + 0.08;
+      volume.gain.setValueAtTime(0.9, start);
+      volume.gain.setValueAtTime(0.9, end - 0.05);
+      volume.gain.linearRampToValueAtTime(0, end);
+      source.connect(volume).connect(context.destination);
+      source.start(start, clip.onset);
+      source.stop(end);
+    }
   }
   function quiet() {
     stage?.close();

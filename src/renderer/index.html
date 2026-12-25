@@ -86,6 +86,7 @@
         <label class="check"><input type="checkbox" data-setting="wakeWord">Listen for “Hey” + name (mic stays on)</label>
         <label class="check"><input type="checkbox" data-setting="mealReminders">Lunch and dinner reminders</label>
         <label class="check"><input type="checkbox" data-setting="hourlyChime">Say the time every hour</label>
+        <label class="check"><input type="checkbox" data-setting="singVoice">Sing the words out loud</label>
         <label class="check"><input type="checkbox" data-setting="stayPut">Stay where I drop it</label>
         <label class="check"><input type="checkbox" data-setting="autoScan">Watch heavy apps and free AI memory</label>
         <label class="check"><input type="checkbox" data-setting="fullChat">Show all chat options</label>
@@ -93,9 +94,11 @@
       <form id="lookform" hidden>
         <div class="head">
           <strong>Customize</strong>
+          <button type="button" id="browse">50 styles</button>
           <button type="button" id="surprise">&#127922; Surprise me</button>
           <button type="button" id="lookdone">Done</button>
         </div>
+        <div id="gallery"></div>
         <input id="petname" autocomplete="off" maxlength="20" placeholder="Name your pet" aria-label="Pet name">
         <div class="kinds" id="pets"></div>
         <div class="sizes" title="Body shape">
@@ -194,6 +197,7 @@
   <script src="pets.js"></script>
   <script src="skills.js"></script>
   <script src="songs.js"></script>
+  <script src="styles.js"></script>
   <script src="sfx.js"></script>
   <script src="effects.js"></script>
   <script src="renderer.js"></script>

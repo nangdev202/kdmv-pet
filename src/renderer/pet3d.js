@@ -99,14 +99,32 @@ const skinGeometry = new THREE.LatheGeometry(outline, 64);
 const position = skinGeometry.getAttribute('position');
 skinGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 3), 3));
 
-function paintSkin(main, belly) {
+// Where the second colour of a style goes, from 0 (none) to 1 (all), at a point on the body.
+const scatter = (x, y, z, size) => Math.abs(Math.sin(Math.floor(x / size) * 127.1 + Math.floor(y / size) * 311.7 + Math.floor(z / size) * 74.7) * 43758.5453) % 1;
+const banded = (value) => THREE.MathUtils.smoothstep(Math.sin(value), -0.25, 0.25);
+const PATTERNS = {
+  fade: (x, y) => THREE.MathUtils.smoothstep(y, 0.2, 1.45),
+  halves: (x) => THREE.MathUtils.smoothstep(x, -0.12, 0.12),
+  spots: (x, y, z) => (scatter(x + 0.17, y, z + 0.11, 0.34) > 0.74 ? 1 : 0),
+  speckle: (x, y, z) => (scatter(x, y, z, 0.11) > 0.82 ? 1 : 0),
+  bands: (x, y) => banded(y * 13),
+  stripes: (x, y, z) => banded(Math.atan2(x, z) * 11) * THREE.MathUtils.smoothstep(y, 0.25, 0.6),
+  swirl: (x, y, z) => banded(Math.atan2(x, z) * 3 + y * 7),
+  rainbow: () => 0,
+};
+
+function paintSkin(main, belly, second, pattern) {
   const base = new THREE.Color(main);
   const pale = new THREE.Color(belly);
+  const other = new THREE.Color(second || main);
   const colors = skinGeometry.getAttribute('color');
   for (let i = 0; i < position.count; i++) {
     const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
     const inBelly = z > 0 ? 1 - THREE.MathUtils.smoothstep(Math.hypot(x / 0.7, (y - 0.2) / 0.38), 0.55, 1.15) : 0;
-    const color = base.clone().lerp(pale, inBelly);
+    const color = base.clone();
+    if (pattern === 'rainbow') color.setHSL((y / 1.6 + 0.95) % 1, 0.85, 0.7);
+    else if (pattern) color.lerp(other, PATTERNS[pattern](x, y, z));
+    color.lerp(pale, pattern ? inBelly * 0.6 : inBelly);
     colors.setXYZ(i, color.r, color.g, color.b);
   }
   colors.needsUpdate = true;
@@ -558,14 +576,34 @@ const dome = mesh(new THREE.SphereGeometry(1.05, 32, 12, 0, Math.PI * 2, 0, Math
 dome.rotation.z = -0.18;
 tube([[1.18, 0.75, 0.45], [0.85, 1.55, 0.3], [0.49, 2.5, 0.1]], 0.03, ink, umbrella);
 
+// What the body feels like: roughness, metalness, how solid, and how much it glows.
+const SURFACES = {
+  fur: [0.82, 0, 1, 0], smooth: [0.7, 0, 1, 0], glossy: [0.18, 0.05, 1, 0],
+  metal: [0.24, 0.6, 1, 0.12], jelly: [0.08, 0, 0.68, 0.18], glow: [0.55, 0, 1, 0.45],
+};
+function setSurface(name, tint) {
+  const [roughness, metalness, opacity, glow] = SURFACES[name] || SURFACES.fur;
+  for (const material of [skin.material, limb]) {
+    Object.assign(material, { roughness, metalness, opacity });
+    if (material.transparent !== opacity < 1) {
+      material.transparent = opacity < 1;
+      material.needsUpdate = true;
+    }
+    material.emissive.set(tint).multiplyScalar(glow);
+  }
+  for (const layer of coats) layer.visible = name === 'fur' || !SURFACES[name];
+}
+
 let styleKey = '';
 function applyStyle() {
-  const { theme = 'mint', accessory: worn = 'none', kind = 'sprout', color = '' } = creature.dataset;
-  if (theme + worn + kind + color === styleKey) return;
-  styleKey = theme + worn + kind + color;
+  const { theme = 'mint', accessory: worn = 'none', kind = 'sprout', color = '', style: chosen = '' } = creature.dataset;
+  if (theme + worn + kind + color + chosen === styleKey) return;
+  styleKey = theme + worn + kind + color + chosen;
   for (const [name, parts] of Object.entries(kinds)) for (const group of parts) group.visible = name === kind;
   const colors = THEMES[theme] || THEMES.mint;
-  paintSkin(colors.skin, colors.belly);
+  const style = window.findStyle(chosen);
+  paintSkin(colors.skin, colors.belly, style?.second, style?.pattern);
+  setSurface(style?.surface, colors.skin);
   limb.color.set(kind === 'panda' ? 0x4a4e69 : colors.limb);
   leafMaterial.color.set(colors.leaf);
   veinMaterial.color.set(colors.vein);
@@ -610,12 +648,14 @@ function furLayers(surface) {
 }
 
 const bare = [];
+const coats = []; // the fur, so that a style can take it off
 scene.traverse((object) => {
   if (object.isMesh && (object.material === skin.material || object.material === limb)) bare.push(object);
 });
 for (const object of bare) {
   for (const material of furLayers(object.material)) {
     const layer = mesh(object.geometry, material, object);
+    coats.push(layer);
     layer.raycast = () => {}; // clicks are tested against the surface itself
   }
 }

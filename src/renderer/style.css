@@ -329,3 +329,10 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #settingsform > * { flex: none; }
 #creature { position: relative; }
 #effects { position: absolute; left: 50%; bottom: 0; width: 220px; height: 200px; margin-left: -110px; pointer-events: none; }
+#gallery { display: none; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 290px; overflow-y: auto; padding-right: 2px; }
+#gallery h4 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 12px; opacity: 0.75; }
+#gallery button { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 8px; font-size: 12px; text-align: left; background: var(--field); }
+#gallery button::before { content: ''; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--dab, var(--accent)); }
+#gallery button[data-value=""] { grid-column: 1 / -1; justify-content: center; }
+#lookform.browsing #gallery { display: grid; }
+#lookform.browsing > :not(.head, #gallery), #lookform.browsing #surprise { display: none; }

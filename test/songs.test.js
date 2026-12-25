@@ -2,6 +2,15 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { SONGS, CHRISTMAS, arrange } = require('../src/renderer/songs');
 
+test('the voice has something to say on every note', () => {
+  for (const [id, [, , , lines]] of Object.entries(SONGS)) {
+    for (const [text, notes, said] of lines) {
+      assert.strictEqual(said.split(' ').length, notes.split(' ').length, `${id}: ${text}`);
+      assert.match(said, /^[a-z' ]+$/, id);
+    }
+  }
+});
+
 test('every song has words and notes that can be played', () => {
   for (const id of Object.keys(SONGS)) {
     const { words, notes, seconds } = arrange(id);
