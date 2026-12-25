@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('pet', {
   chat: (message) => ipcRenderer.invoke('chat', message),
   speak: (text) => ipcRenderer.invoke('speak', text),
   warmVoice: () => ipcRenderer.send('warm-voice'),
+  wakeCheck: (wav) => ipcRenderer.invoke('wake-check', wav),
   transcribe: (wav) => ipcRenderer.invoke('transcribe', wav),
   saveKey: (service, key) => ipcRenderer.invoke('save-key', service, key),
   openKeyPage: (service) => ipcRenderer.send('open-key-page', service),

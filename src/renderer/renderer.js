@@ -291,6 +291,36 @@ async function listen() {
 }
 
 $('mic').addEventListener('click', listen);
+
+// "Hey Mochi": off unless switched on in the menu, and never while the pet is hidden.
+let wakeWord = false;
+let checkingWake = false;
+const busyTalking = () => listening || speaking || answering;
+
+async function onClip(wav) {
+  if (checkingWake || busyTalking()) return;
+  checkingWake = true;
+  try {
+    const heard = await window.pet.wakeCheck(wav);
+    if (!heard || busyTalking()) return;
+    setChat(true);
+    if (heard.rest) await send(heard.rest);
+    else {
+      voiceIO.chime();
+      // Let the chime finish so it is not recorded.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      if (!busyTalking()) await listen();
+    }
+  } finally {
+    checkingWake = false;
+  }
+}
+
+function updateWake() {
+  if (wakeWord && !document.hidden) voiceIO.startWake(onClip).catch((error) => say(`I can't use the microphone. ${error.message}`));
+  else voiceIO.stopWake();
+}
+document.addEventListener('visibilitychange', updateWake);
 $('gear').addEventListener('click', () => {
   if ($('keyform').hidden) showKeyForm();
   else {
@@ -380,6 +410,11 @@ window.pet.on('state', (state) => {
     document.documentElement.style.setProperty(`--${part}`, (THEMES[state.theme] || THEMES.mint)[part]);
   }
   sfx.enable(state.sounds);
+  panel.classList.toggle('compact', !state.fullChat);
+  if (wakeWord !== state.wakeWord) {
+    wakeWord = state.wakeWord;
+    updateWake();
+  }
   input.placeholder = `Ask ${petName} anything…`;
   for (const key of ['fullness', 'energy', 'happiness']) $(key).value = state.stats[key];
   render();

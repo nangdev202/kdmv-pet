@@ -80,7 +80,7 @@ With chat set up, try asking Mochi to do something specific.
 
 ### Voice
 
-Voice chat runs on your computer. Press **Ctrl+Alt+V** (**⌘⌥V** on a Mac) or the mic button, and choose your spoken language under **I speak**. The system voice reads English replies.
+Voice chat runs on your computer. Press **Ctrl+Alt+V** (**⌘⌥V** on a Mac) or the mic button, and choose your spoken language under **I speak**. The system voice reads English replies. Turn on **Listen for “Hey Mochi”** in the menu to start talking without a key press; the microphone then stays on, and speech is checked on your computer.
 
 On Apple silicon, microphone input and the Khmer voice need a Python environment in the app's data folder (`speech/venv`) with `mlx-whisper`, `transformers` and `torch`, plus the models `mlx-community/whisper-large-v3-turbo`, `Thareah/Tha-ASR` and `facebook/mms-tts-khm` (non-commercial licence). The speech server never goes online.
 

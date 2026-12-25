@@ -65,6 +65,8 @@ let data = {
   speakReplies: true,
   engine: 'standard', // or 'voxcpm' for the local VoxCPM2 voice
   language: 'km-KH', // what you speak into the microphone
+  fullChat: false, // show the meters and shortcut rows in the chat, not only the input
+  wakeWord: false, // keep the microphone open for "Hey <name>"
   stats: brain.freshStats(),
   reminders: [],
   savedAt: Date.now(),
@@ -135,6 +137,8 @@ const sendState = () => send('state', {
   accessory: extras.outfit(data.accessory, new Date(), data.festive),
   sleeping,
   weather: extras.weatherFor(data.weather, new Date()),
+  wakeWord: data.wakeWord && localVoice.installed(),
+  fullChat: data.fullChat,
   food,
   kind: data.kind,
   sounds: data.sound && !data.quiet,
@@ -519,6 +523,13 @@ function voiceMenu() {
   };
   return [
     { label: `Talk to ${data.petName}`, accelerator: TALK_SHORTCUT, click: listen },
+    {
+      label: `Listen for “Hey ${data.petName}” (mic stays on)`,
+      type: 'checkbox',
+      checked: data.wakeWord,
+      enabled: localVoice.installed(),
+      click: (item) => { set('wakeWord', item.checked); sendState(); },
+    },
     { label: 'Speak replies', type: 'checkbox', checked: data.speakReplies, click: (item) => set('speakReplies', item.checked) },
     {
       label: 'I speak',
@@ -938,6 +949,7 @@ function menu() {
 
   return Menu.buildFromTemplate([
     { label: `Chat with ${data.petName}`, accelerator: CHAT_SHORTCUT, click: openChat },
+    { label: 'Show all chat options', type: 'checkbox', checked: data.fullChat, click: (item) => { data.fullChat = item.checked; save(); sendState(); } },
     ...pick('Alert me in'),
     { type: 'separator' },
     group('Play and care', [
@@ -1124,7 +1136,7 @@ ipcMain.on('chat-open', (_event, open) => {
   if (open) {
     usageCpus = os.cpus();
     app.getAppMetrics(); // the first reading only starts the clock
-    usageTimer = setInterval(sendUsage, 2000);
+    if (data.fullChat) usageTimer = setInterval(sendUsage, 2000);
     // Load the local model while the question is being typed. Ollama frees it again when idle.
     if (data.provider === 'auto' || data.provider === 'ollama') {
       ai.ensureOllama().then(() => ai.preload(data.model)).catch((error) => console.warn(error.message));
@@ -1304,6 +1316,20 @@ ipcMain.handle('speak', async (_event, text) => {
   } catch (error) {
     console.warn(error.message);
     return { error: error.message };
+  }
+});
+
+// Heard while waiting for the wake words. Nothing is kept unless it starts with them.
+ipcMain.handle('wake-check', async (_event, wav) => {
+  if (!data.wakeWord || !localVoice.installed()) return null;
+  try {
+    const rest = speech.heardWake(await localVoice.transcribe(wav, 'en-US'), data.petName);
+    if (rest === null) return null;
+    if (sleeping) setSleeping(false);
+    return { rest };
+  } catch (error) {
+    console.warn(error.message);
+    return null;
   }
 });
 

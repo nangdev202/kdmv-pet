@@ -123,5 +123,57 @@ const voiceIO = (() => {
     setTimeout(() => context.close(), 1000);
   }
 
-  return { chime, record, stopRecording, play, speakLocal, stopPlaying, toWav };
+  // Keeps the microphone open and hands over each short stretch of speech, for the wake words.
+  let ears = null;
+
+  async function startWake(onClip) {
+    if (ears) return;
+    const mine = ears = {};
+    try {
+      mine.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      ears = null;
+      throw error;
+    }
+    mine.context = new AudioContext({ sampleRate: RATE });
+    if (ears !== mine) return release(mine); // switched off while the microphone was opening
+    const node = mine.context.createScriptProcessor(2048, 1, 1);
+    let before = []; // a little sound from before the voice got loud
+    let clip = null;
+    let quiet = 0;
+    node.onaudioprocess = ({ inputBuffer }) => {
+      const part = Float32Array.from(inputBuffer.getChannelData(0));
+      const loud = Math.sqrt(part.reduce((sum, s) => sum + s * s, 0) / part.length) > LOUD;
+      if (!clip) {
+        before = [...before.slice(-2), part];
+        if (!loud) return;
+        clip = [...before];
+        quiet = 0;
+        return;
+      }
+      clip.push(part);
+      quiet = loud ? 0 : quiet + part.length;
+      const length = clip.length * part.length;
+      if (quiet < RATE * 0.8 && length < RATE * 6) return;
+      const samples = new Float32Array(length);
+      clip.forEach((piece, i) => samples.set(piece, i * part.length));
+      clip = null;
+      before = [];
+      onClip(toWav(samples));
+    };
+    mine.context.createMediaStreamSource(mine.stream).connect(node);
+    node.connect(mine.context.destination); // it only runs while connected; it outputs silence
+  }
+
+  function release(old) {
+    old.stream?.getTracks().forEach((track) => track.stop());
+    old.context?.close();
+  }
+
+  function stopWake() {
+    if (ears) release(ears);
+    ears = null;
+  }
+
+  return { chime, record, stopRecording, play, speakLocal, stopPlaying, toWav, startWake, stopWake };
 })();
