@@ -33,7 +33,6 @@ On Windows, you can also double-click `start.bat`. It runs `npm install` if the 
 | Move or toss Mochi | Drag and release, or flick to throw |
 | Open or close chat | Double-click Mochi or press **Ctrl+Alt+P** |
 | Hide or show Mochi | **Ctrl+Alt+H** |
-| Start voice input | Microphone button or **Ctrl+Alt+V** after voice setup |
 | Open settings or quit | Right-click Mochi or the tray icon |
 
 ## Make Mochi yours
@@ -81,9 +80,7 @@ With chat set up, try asking Mochi to do something specific.
 
 ### Voice
 
-Windows can read English replies aloud without an API key. For Khmer speech and microphone input, add a [KiriTTS API key](https://www.kiritts.com/dashboard/api) using the gear in chat. Choose your spoken language and voice under **Voice**. Recording stops when you stop speaking.
-
-KiriTTS processes recordings for transcription and reply text for speech. Voice settings are separate from the chat provider. API keys are encrypted on this PC. Online AI and voice services may charge for usage.
+The system voice reads English replies aloud on your computer. Khmer replies are shown as text, unless the optional VoxCPM2 voice is installed. There is no voice input.
 
 ## Test and build
 
@@ -104,7 +101,7 @@ The build writes an unpacked app and `KdmvPets-<version>-win-<arch>.zip` under `
 | `src/main.js` | Windows, tray menus, shortcuts, startup, reminders and saved state |
 | `src/brain.js` | Pet needs and moods |
 | `src/ai.js` and `src/tools.js` | Model requests and actions Mochi can perform |
-| `src/kiri.js` and `src/voxcpm.js` | Speech integrations |
+| `src/speech.js` and `src/voxcpm.js` | Speech integrations |
 | `src/renderer/` | Chat interface, pet animations and weather |
 | `scripts/build.js` | Portable Windows packaging |
 

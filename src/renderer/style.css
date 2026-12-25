@@ -135,7 +135,6 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #form button { flex: none; width: 40px; height: 40px; padding: 0; }
 #form button[type="submit"] { background: var(--accent); }
 #form button[type="submit"]:hover { background: color-mix(in srgb, var(--accent) 80%, var(--ink)); }
-#mic.on, #mic.on:hover:enabled { background: #ff8fa6; }
 
 /* ---- shortcut rows ---- */
 

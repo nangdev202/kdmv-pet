@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const brain = require('../src/brain');
 const tools = require('../src/tools');
 const { parseEmotion } = require('../src/ai');
-const kiri = require('../src/kiri');
+const speech = require('../src/speech');
 
 test('needs drop while awake and energy returns while asleep', () => {
   const stats = { fullness: 50, energy: 50, happiness: 50 };
@@ -60,26 +60,10 @@ test('tools refuse anything outside their lists', async () => {
 });
 
 test('speech text loses emoji and links but keeps Khmer', () => {
-  assert.strictEqual(kiri.speakable('**Hi** 🌱 see https://a.com now'), 'Hi see now');
+  assert.strictEqual(speech.speakable('**Hi** 🌱 see https://a.com now'), 'Hi see now');
   const khmer = '\u179F\u17BD\u179F\u17D2\u178F\u17B8';
-  assert.strictEqual(kiri.speakable(`${khmer} 💧`), khmer);
-  assert.ok(kiri.hasKhmer(khmer));
-});
-
-test('KiriTTS requests carry the key and errors are readable', async (t) => {
-  const calls = [];
-  t.mock.method(global, 'fetch', async (url, options) => {
-    calls.push({ url, options });
-    if (url.endsWith('/speech')) return new Response(new Uint8Array([1, 2]));
-    if (url.endsWith('/transcriptions')) return Response.json({ text: ' hello ' });
-    return Response.json({ detail: 'Invalid credentials' }, { status: 401 });
-  });
-  assert.deepStrictEqual([...await kiri.speak('k', 'hi', 'Maly')], [1, 2]);
-  assert.strictEqual(await kiri.transcribe('k', new Uint8Array(4), 'km-KH'), 'hello');
-  assert.strictEqual(calls[1].options.body.get('language'), 'km-KH');
-  assert.strictEqual(calls[0].options.headers.Authorization, 'Bearer k');
-  await assert.rejects(kiri.voices('k'), /401: Invalid credentials/);
-  assert.deepStrictEqual(kiri.voiceNames({ data: [{ name: 'Maly' }] }), ['Maly']);
+  assert.strictEqual(speech.speakable(`${khmer} 💧`), khmer);
+  assert.ok(speech.hasKhmer(khmer));
 });
 
 test('Mochi naps when you leave, wakes when you return, and warns once', () => {

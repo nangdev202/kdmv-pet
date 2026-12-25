@@ -6,7 +6,7 @@ const path = require('node:path');
 const brain = require('./brain');
 const ai = require('./ai');
 const tools = require('./tools');
-const kiri = require('./kiri');
+const speech = require('./speech');
 const voxcpm = require('./voxcpm');
 const { createMonitor } = require('./alerts');
 const extras = require('./extras');
@@ -19,9 +19,6 @@ let HEIGHT = BASE_HEIGHT;
 const HIDE_SHORTCUT = 'CommandOrControl+Alt+H';
 const FRAME_MS = 16;
 const CHAT_SHORTCUT = 'CommandOrControl+Alt+P';
-const TALK_SHORTCUT = 'CommandOrControl+Alt+V';
-const KEY_PAGE = 'https://www.kiritts.com/dashboard/api';
-const LANGUAGES = { 'km-KH': 'Khmer', 'en-US': 'English', '': 'Auto-detect' };
 
 let win;
 let tray;
@@ -63,16 +60,12 @@ let data = {
   pcAlerts: true,
   speakReplies: true,
   engine: 'standard', // or 'voxcpm' for the local VoxCPM2 voice
-  voice: 'Maly',
-  language: 'km-KH',
-  kiriKey: '',
   stats: brain.freshStats(),
   reminders: [],
   savedAt: Date.now(),
 };
 let history = [];
 let models = [];
-let voices = [];
 const cloudLists = {};
 let sleeping = false;
 let stopwatch = 0; // when it was started
@@ -408,29 +401,13 @@ function unlock(stored) {
   }
 }
 const lock = (key) => safeStorage.encryptString(key).toString('base64');
-const kiriKey = () => unlock(data.kiriKey);
 const apiKey = (provider) => unlock(data.apiKeys[provider]);
-
-async function refreshVoices() {
-  const key = kiriKey();
-  if (!key || voices.length) return;
-  try {
-    voices = await kiri.voices(key);
-  } catch (error) {
-    console.warn(error.message);
-  }
-}
 
 // Loading the model takes a while, so start before the first reply needs it.
 function warmVoice() {
   if (data.engine === 'voxcpm' && data.speakReplies && voxcpm.installed()) {
     voxcpm.start().catch((error) => console.warn(error.message));
   }
-}
-
-function listen() {
-  openChat();
-  send('listen');
 }
 
 function helperMenu() {
@@ -526,18 +503,11 @@ function voiceMenu() {
     save();
   };
   return [
-    { label: `Talk to ${data.petName}`, accelerator: TALK_SHORTCUT, click: listen },
     { label: 'Speak replies', type: 'checkbox', checked: data.speakReplies, click: (item) => set('speakReplies', item.checked) },
-    {
-      label: 'I speak',
-      submenu: Object.entries(LANGUAGES).map(([code, label]) => (
-        { label, type: 'radio', checked: data.language === code, click: () => set('language', code) }
-      )),
-    },
     {
       label: 'Voice engine',
       submenu: [
-        { label: 'KiriTTS / Windows', type: 'radio', checked: data.engine !== 'voxcpm', click: () => { set('engine', 'standard'); voxcpm.stop(); } },
+        { label: 'System voice', type: 'radio', checked: data.engine !== 'voxcpm', click: () => { set('engine', 'standard'); voxcpm.stop(); } },
         {
           label: voxcpm.installed() ? 'VoxCPM2 (on this PC)' : 'VoxCPM2 (not installed)',
           type: 'radio',
@@ -546,13 +516,6 @@ function voiceMenu() {
           click: () => { set('engine', 'voxcpm'); warmVoice(); },
         },
       ],
-    },
-    {
-      label: 'KiriTTS voice',
-      enabled: voices.length > 0 && data.engine !== 'voxcpm',
-      submenu: voices.map((name) => (
-        { label: name, type: 'radio', checked: data.voice === name, click: () => set('voice', name) }
-      )),
     },
   ];
 }
@@ -1009,13 +972,13 @@ async function refreshModels() {
 }
 
 async function showMenu() {
-  await Promise.all([refreshModels(), refreshVoices(), ...Object.keys(ai.CLOUD).map(refreshCloud)]);
+  await Promise.all([refreshModels(), ...Object.keys(ai.CLOUD).map(refreshCloud)]);
   menu().popup({ window: win });
 }
 
 // Small models write poor Khmer, so use a local Gemma for Khmer messages if there is one.
 function modelFor(message) {
-  if (!kiri.hasKhmer(message)) return data.model;
+  if (!speech.hasKhmer(message)) return data.model;
   return models.find((m) => m.startsWith('gemma4') && !m.includes('cloud')) || data.model;
 }
 
@@ -1273,9 +1236,9 @@ ipcMain.on('add-task', (_event, text) => {
   if (todos.add(text)) announce('📝 Added to your list.');
 });
 
-// Returns {audio} from KiriTTS, {local: text} for the Windows voice, or nothing.
+// Returns {audio} from VoxCPM2, {local: text} for the system voice, or nothing.
 ipcMain.handle('speak', async (_event, text) => {
-  const clean = kiri.speakable(text);
+  const clean = speech.speakable(text);
   if (!data.speakReplies || !clean) return {};
   if (data.engine === 'voxcpm') {
     try {
@@ -1285,61 +1248,33 @@ ipcMain.handle('speak', async (_event, text) => {
       return { error: error.message };
     }
   }
-  const key = kiriKey();
-  if (!key) return kiri.hasKhmer(clean) ? {} : { local: clean };
-  try {
-    return { audio: await kiri.speak(key, clean, data.voice) };
-  } catch (error) {
-    console.warn(error.message);
-    return { error: error.message };
-  }
-});
-
-ipcMain.handle('transcribe', async (_event, wav) => {
-  const key = kiriKey();
-  if (!key) return { needKey: true };
-  try {
-    return { text: await kiri.transcribe(key, wav, data.language) };
-  } catch (error) {
-    console.warn(error.message);
-    return { error: error.message };
-  }
+  // The system voice cannot read Khmer, so those replies are only shown.
+  return speech.hasKhmer(clean) ? {} : { local: clean };
 });
 
 ipcMain.handle('save-key', async (_event, service, value) => {
-  if (service !== 'kiri' && !Object.hasOwn(ai.CLOUD, service)) return 'Unknown service.';
+  if (!Object.hasOwn(ai.CLOUD, service)) return 'Unknown service.';
   const key = String(value).trim();
   if (!key) {
-    if (service === 'kiri') {
-      data.kiriKey = '';
-      voices = [];
-    } else {
-      delete data.apiKeys[service];
-      delete cloudLists[service];
-      if (data.provider === service) data.provider = 'auto';
-    }
+    delete data.apiKeys[service];
+    delete cloudLists[service];
+    if (data.provider === service) data.provider = 'auto';
     save();
     return 'Key removed.';
   }
   if (!safeStorage.isEncryptionAvailable()) return 'Windows cannot encrypt the key, so I did not save it.';
   try {
-    if (service === 'kiri') voices = await kiri.voices(key);
-    else cloudLists[service] = await ai.listCloudModels(service, key);
+    cloudLists[service] = await ai.listCloudModels(service, key);
   } catch (error) {
     return `That key did not work. ${error.message}`;
   }
-  if (service === 'kiri') {
-    data.kiriKey = lock(key);
-    if (voices.length && !voices.includes(data.voice)) data.voice = voices[0];
-  } else {
-    data.apiKeys[service] = lock(key);
-    data.cloudModels[service] = cloudLists[service][0];
-  }
+  data.apiKeys[service] = lock(key);
+  data.cloudModels[service] = cloudLists[service][0];
   save();
-  return service === 'kiri' ? 'Key saved. I can talk and listen now!' : `Key saved. ${ai.CLOUD[service].label} is ready as a backup brain.`;
+  return `Key saved. ${ai.CLOUD[service].label} is ready as a backup brain.`;
 });
 
-ipcMain.on('open-key-page', (_event, service) => shell.openExternal(ai.CLOUD[service]?.keyPage || KEY_PAGE));
+ipcMain.on('open-key-page', (_event, service) => shell.openExternal(ai.CLOUD[service]?.keyPage || ai.CLOUD.gemini.keyPage));
 ipcMain.on('timer', (_event, minutes, text) => {
   if (minutes > 0 && minutes <= 1440) quickTimer(minutes, text);
 });
@@ -1378,8 +1313,8 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('KdmvPets');
     load();
-    // The only permission the window needs is the microphone.
-    session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) => allow(permission === 'media'));
+    // The window needs no permissions at all.
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, allow) => allow(false));
     createWindow();
     win.webContents.once('did-finish-load', applySize);
     win.on('closed', () => app.quit());
@@ -1409,7 +1344,6 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     if (!globalShortcut.register(CHAT_SHORTCUT, openChat)) console.warn(`${CHAT_SHORTCUT} is taken by another app`);
-    if (!globalShortcut.register(TALK_SHORTCUT, listen)) console.warn(`${TALK_SHORTCUT} is taken by another app`);
     if (!globalShortcut.register(HIDE_SHORTCUT, toggleHidden)) console.warn(`${HIDE_SHORTCUT} is taken by another app`);
     await refreshModels();
     warmVoice();
