@@ -67,6 +67,8 @@ let data = {
   pcAlerts: true,
   mealReminders: true,
   skillEvery: 1, // minutes between skills shown on its own; 0 is off
+  stayPut: true, // the pet stays where you drop it, instead of falling to the bottom
+  perch: null, // {x, y} of the place it was left
   autoScan: true, // watch for heavy apps, and free the pet's own memory when the Mac is full
   speakReplies: true,
   engine: 'standard', // or 'voxcpm' for the local VoxCPM2 voice
@@ -88,6 +90,7 @@ const SETTINGS = {
   wakeWord: [true, false],
   mealReminders: [true, false],
   autoScan: [true, false],
+  stayPut: [true, false],
   skillEvery: [0, 1, 5, 10],
   fullChat: [true, false],
 };
@@ -417,10 +420,12 @@ function applySize() {
   HEIGHT = Math.round(BASE_HEIGHT * size);
   pos.x = centre - WIDTH / 2;
   pos.y = bottom - HEIGHT;
+  if (data.perch) data.perch = { x: Math.round(pos.x), y: Math.round(pos.y) };
   walkTarget = null;
-  placed = '';
   win.webContents.setZoomFactor(size);
-  place();
+  // place() only moves, so the new size is set here.
+  placed = `${Math.round(pos.x)},${Math.round(pos.y)}`;
+  win.setBounds({ x: Math.round(pos.x), y: Math.round(pos.y), width: WIDTH, height: HEIGHT });
 }
 
 function openChat() {
@@ -631,12 +636,20 @@ function updateWeather() {
 const workAreaFor = (point) => screen.getDisplayNearestPoint(point).workArea;
 const floorArea = () => workAreaFor({ x: Math.round(pos.x + WIDTH / 2), y: Math.round(pos.y + HEIGHT / 2) });
 
+// What the pet stands on: the spot it was left at, or the bottom of the screen.
+function ground(area = floorArea()) {
+  const bottom = area.y + area.height - HEIGHT;
+  return data.perch ? Math.max(area.y - HEIGHT / 2, Math.min(bottom, data.perch.y)) : bottom;
+}
+
 function place() {
   // Only move the window when it would land on a different pixel.
   const spot = `${Math.round(pos.x)},${Math.round(pos.y)}`;
   if (spot === placed) return;
   placed = spot;
-  win.setBounds({ x: Math.round(pos.x), y: Math.round(pos.y), width: WIDTH, height: HEIGHT });
+  // Moving without resizing is smoother on a Mac. Windows drifts in size that way on scaled screens.
+  if (process.platform === 'darwin') win.setPosition(Math.round(pos.x), Math.round(pos.y));
+  else win.setBounds({ x: Math.round(pos.x), y: Math.round(pos.y), width: WIDTH, height: HEIGHT });
 }
 
 function frame() {
@@ -650,7 +663,7 @@ function frame() {
     const k = Math.min(1, (now - flight.start) / flight.length);
     const area = floorArea();
     pos.x = flight.from + (flight.to - flight.from) * (1 - Math.cos(Math.PI * k)) / 2;
-    pos.y = area.y + area.height - HEIGHT - flight.high * Math.sin(Math.PI * k) ** 0.7 * (k < 1 ? 1 : 0);
+    pos.y = ground(area) - flight.high * Math.sin(Math.PI * k) ** 0.7 * (k < 1 ? 1 : 0);
     place();
     if (k === 1) flight = null;
     return;
@@ -666,7 +679,7 @@ function frame() {
   }
 
   const area = floorArea();
-  const floor = area.y + area.height - HEIGHT;
+  const floor = ground(area);
   if (pos.y < floor - 0.5 || velocity.x || velocity.y) {
     const walls = {
       min: area.x - 80 * data.size,
@@ -701,7 +714,7 @@ function frame() {
     }
   } else {
     speed = 0;
-    if (data.walking && !data.follow && !focus && !sleeping && !chatOpen && !busy && Date.now() > nextWalkAt) {
+    if (data.walking && !data.perch && !data.follow && !focus && !sleeping && !chatOpen && !busy && Date.now() > nextWalkAt) {
       startMoving(data.stats.energy > 50 && Math.random() < ACTIVITY[data.activity].run);
     }
   }
@@ -772,13 +785,13 @@ function takeOff() {
   const area = floorArea();
   const min = area.x - 80 * data.size;
   const max = area.x + area.width - WIDTH + 80 * data.size;
-  const floor = area.y + area.height - HEIGHT;
+  const floor = ground(area);
   // Head towards the side with more room.
   const to = Math.max(min, Math.min(max, pos.x + (pos.x > (min + max) / 2 ? -1 : 1) * 500));
   walkTarget = null;
   speed = 0;
   velocity = { x: 0, y: 0 };
-  flight = { start: performance.now(), length: SKILLS.fly[1], from: pos.x, to, high: Math.min(320, floor - area.y) };
+  flight = { start: performance.now(), length: SKILLS.fly[1], from: pos.x, to, high: Math.max(0, Math.min(320, floor - area.y)) };
 }
 
 function lookAtCursor() {
@@ -1074,6 +1087,7 @@ function menu() {
     { label: 'Lunch and dinner reminders', type: 'checkbox', checked: data.mealReminders, click: (item) => { data.mealReminders = item.checked; save(); } },
     { label: 'Scan my Mac now', click: () => scanNow().then((found) => announce(found, true)) },
     { label: 'Free memory used by AI', click: () => freeMemory().then((done) => announce(done, true)) },
+    { label: 'Send back to the bottom', enabled: Boolean(data.perch), click: () => { data.perch = null; save(); } },
     { label: 'Show all chat options', type: 'checkbox', checked: data.fullChat, click: (item) => { data.fullChat = item.checked; save(); sendState(); } },
     ...pick('Alert me in'),
     { type: 'separator' },
@@ -1250,6 +1264,7 @@ ipcMain.on('battery', (_event, value) => {
 ipcMain.on('set-setting', (_event, key, value) => {
   if (!Object.hasOwn(SETTINGS, key) || !SETTINGS[key].includes(value)) return;
   data[key] = value;
+  if (key === 'stayPut' && !value) data.perch = null; // back to the bottom
   save();
   sendState();
 });
@@ -1288,6 +1303,7 @@ ipcMain.on('chat-open', (_event, open) => {
   }
 });
 ipcMain.on('ignore-mouse', (_event, ignore) => win.setIgnoreMouseEvents(ignore, { forward: true }));
+let dragTimer = null;
 ipcMain.on('drag', (_event, on) => {
   if (on) {
     if (sleeping) setSleeping(false);
@@ -1298,14 +1314,30 @@ ipcMain.on('drag', (_event, on) => {
     heading = 0;
     walkTarget = null;
     send('walk', 0);
+    // Follow the pointer twice as often while held, for screens that refresh 120 times a second.
+    dragTimer ??= setInterval(frame, FRAME_MS / 2);
   } else {
+    clearInterval(dragTimer);
+    dragTimer = null;
+    if (drag) frame(); // land exactly where the pointer let go
+    let tossed = false;
     // A quick flick throws it.
     const [first, last] = [dragTrail[0], dragTrail.at(-1)];
     if (drag && first && last.at - first.at > 20) {
       const seconds = (last.at - first.at) / 1000;
       const limit = (v) => Math.max(-2500, Math.min(2500, v));
       const thrown = { x: limit((last.x - first.x) / seconds), y: limit((last.y - first.y) / seconds) };
-      if (Math.hypot(thrown.x, thrown.y) > 600) velocity = thrown;
+      if (Math.hypot(thrown.x, thrown.y) > 600) {
+        velocity = thrown;
+        tossed = true;
+      }
+    }
+    if (drag) {
+      // Set down gently, it stays there. Flicked, or left near the bottom, it goes to the floor.
+      const area = floorArea();
+      const high = area.y + area.height - HEIGHT - pos.y > 40;
+      data.perch = data.stayPut && !tossed && high ? { x: Math.round(pos.x), y: Math.round(pos.y) } : null;
+      save();
     }
     drag = null;
     nextWalkAt = Date.now() + 8000;
@@ -1518,12 +1550,14 @@ function createWindow() {
   const area = screen.getPrimaryDisplay().workArea;
   pos.x = area.x + area.width - WIDTH - 40;
   pos.y = area.y + area.height - HEIGHT;
+  if (data.perch) Object.assign(pos, data.perch); // where it was left last time
 
   win = new BrowserWindow({
     x: Math.round(pos.x),
     y: Math.round(pos.y),
     width: WIDTH,
     height: HEIGHT,
+    enableLargerThanScreen: true, // lets it be left near the top
     frame: false,
     transparent: true,
     resizable: false,
