@@ -4,6 +4,10 @@ Mochi is a desktop pet for Windows. Keep Mochi company while you work, set a foc
 
 ## Get started
 
+### Install on Windows
+
+Quit any running copy from the tray, then open `KdmvPets-Setup-0.2.0-x64.exe`. Setup installs for your Windows account and adds a Start menu shortcut. To uninstall, open Settings > Apps > Installed apps.
+
 ### Run a portable build
 
 Extract the entire Windows ZIP into a folder you plan to keep. Open `KdmvPets.exe` inside the extracted folder. Keep the executable with its supporting files.
@@ -89,6 +93,7 @@ Run these commands from the project folder after installing dependencies.
 | --- | --- |
 | `npm test` | Runs the Node.js test suite |
 | `npm run build` | Packages the app on Windows and prints the executable and ZIP paths |
+| `npm run build:installer` | Creates a setup EXE in `dist/` on Windows x64 with Inno Setup 6.3+ |
 
 The build writes an unpacked app and `KdmvPets-<version>-win-<arch>.zip` under `dist/`. It includes Electron and the app’s runtime dependencies. Ollama models, the optional VoxCPM Python environment and personal voice samples are separate.
 

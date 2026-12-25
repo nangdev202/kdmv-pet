@@ -5,6 +5,10 @@ const pkg = require('../package.json');
 
 // Each system builds its own app: run this on Windows for Windows, on a Mac for macOS.
 const mac = process.platform === 'darwin';
+const installer = process.argv.includes('--installer');
+if (installer && (process.platform !== 'win32' || process.arch !== 'x64')) {
+  throw new Error('Build the installer on Windows x64.');
+}
 if (!mac && process.platform !== 'win32') throw new Error('Build on Windows or macOS.');
 process.chdir(path.resolve(__dirname, '..'));
 // On a Mac the runtime is the whole Electron.app; on Windows it is the folder holding electron.exe.
@@ -36,6 +40,15 @@ if (mac) {
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', out]);
   execFileSync('ditto', ['-c', '-k', '--keepParent', out, zip]);
   console.log(out, zip);
+} else if (installer) {
+  const local = process.env.LOCALAPPDATA;
+  const compiler = [local && path.join(local, 'Programs'), process.env['ProgramFiles(x86)'], process.env.ProgramFiles]
+    .filter(Boolean)
+    .map(root => path.join(root, 'Inno Setup 6', 'ISCC.exe'))
+    .find(file => fs.existsSync(file)) || 'ISCC.exe';
+  execFileSync(compiler, ['/Qp', '/DSourceDir=' + out, '/DAppVersion=' + pkg.version,
+    '/O' + dist, 'scripts/installer.iss'], { stdio: 'inherit' });
+  console.log(path.join(dist, `KdmvPets-Setup-${pkg.version}-x64.exe`));
 } else {
   execFileSync('tar.exe', ['-a', '-cf', zip, '-C', stage, 'KdmvPets']);
   console.log(path.join(out, 'KdmvPets.exe'), zip);
