@@ -1125,6 +1125,10 @@ ipcMain.on('chat-open', (_event, open) => {
     usageCpus = os.cpus();
     app.getAppMetrics(); // the first reading only starts the clock
     usageTimer = setInterval(sendUsage, 2000);
+    // Load the local model while the question is being typed. Ollama frees it again when idle.
+    if (data.provider === 'auto' || data.provider === 'ollama') {
+      ai.ensureOllama().then(() => ai.preload(data.model)).catch((error) => console.warn(error.message));
+    }
   }
   if (open) {
     walkTarget = null;

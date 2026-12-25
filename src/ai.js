@@ -211,4 +211,9 @@ async function chat({ provider = 'ollama', model, key, petName, stats, history, 
   return { emotion: 'sad', text: 'I got tangled up doing that. Could you ask me again?' };
 }
 
-module.exports = { chat, listModels, ensureOllama, listCloudModels, chatModels, parseEmotion, CLOUD };
+// Puts a local model in memory before the first question. A request with no prompt only loads it.
+async function preload(model) {
+  await post(`${HOST}/api/generate`, {}, { model }, AbortSignal.timeout(120000));
+}
+
+module.exports = { chat, preload, listModels, ensureOllama, listCloudModels, chatModels, parseEmotion, CLOUD };
