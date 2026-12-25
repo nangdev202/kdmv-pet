@@ -17,27 +17,26 @@ const camera = new THREE.PerspectiveCamera(24, WIDTH / HEIGHT, 0.1, 50);
 camera.position.set(0, 1.9, 8.2);
 camera.lookAt(0, 1.02, 0);
 // Draw everything lower, so the feet meet the bottom of the window: that is the floor of the screen.
-camera.setViewOffset(WIDTH, HEIGHT, 0, -23, WIDTH, HEIGHT);
+camera.setViewOffset(WIDTH, HEIGHT, 0, -21, WIDTH, HEIGHT);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.9));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-sun.position.set(2, 4, 3);
+// Sky light from above, warm sun from the upper left (as in the snow scene), cool light from behind.
+scene.add(new THREE.HemisphereLight(0xf0f6ff, 0x767c99, 1.7));
+const sun = new THREE.DirectionalLight(0xfff2e2, 2.1);
+sun.position.set(-3, 4, 3);
 scene.add(sun);
+const backLight = new THREE.DirectionalLight(0xbcd4ff, 1.6);
+backLight.position.set(3, 2, -3);
+scene.add(backLight);
 
 // ---- materials and helpers ----
 
-// Soft-edged shades: still cartoon, without hard bands.
-const shades = new THREE.DataTexture(new Uint8Array([140, 165, 200, 232, 248, 255]), 6, 1, THREE.RedFormat);
-shades.magFilter = THREE.LinearFilter;
-shades.needsUpdate = true;
-
-// A pale glow around the edges makes the shapes look round and glossy.
+// Matte, soft surfaces with a faint glow round the edges, like plush.
 function toon(color, extra) {
-  const material = new THREE.MeshToonMaterial({ color, gradientMap: shades, ...extra });
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, ...extra });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
-      outgoingLight += vec3(rim * 0.32);
+      outgoingLight += diffuseColor.rgb * rim * 0.3;
       #include <opaque_fragment>`);
   };
   return material;
@@ -46,7 +45,9 @@ const flat = (color, extra) => new THREE.MeshBasicMaterial({ color, ...extra });
 const INK = 0x2d3142;
 const ink = flat(INK);
 const white = flat(0xffffff);
-const outlineMaterial = flat(INK, { side: THREE.BackSide });
+// The cartoon outline is switched off: shading and fur give the shapes their edges.
+const outlineMaterial = flat(INK, { side: THREE.BackSide, visible: false });
+const eyeGloss = new THREE.MeshStandardMaterial({ color: 0x15131f, roughness: 0.06, metalness: 0.2 });
 
 function mesh(geometry, material, parent, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geometry, material);
@@ -131,7 +132,7 @@ const arms = [-1, 1].map((side) => {
 });
 
 // Two soft shine spots on the head.
-const shine = flat(0xffffff, { transparent: true, opacity: 0.65, depthWrite: false });
+const shine = flat(0xffffff, { transparent: true, opacity: 0.12, depthWrite: false }); // fur is not glossy
 for (const [x, y, w, h] of [[-0.45, 1.24, 0.14, 0.075], [-0.66, 1.05, 0.05, 0.045]]) {
   const spot = mesh(new THREE.SphereGeometry(1, 16, 10).scale(w, h, 0.02), shine, body, x, y, front(x, y, 0.02));
   spot.rotation.set(-0.55, -0.45, 0.55);
@@ -161,6 +162,7 @@ leaf(0.4, Math.PI - 0.5);
 // ---- face ----
 
 const face = new THREE.Group();
+face.position.z = 0.045; // in front of the fur
 body.add(face);
 
 const groups = (names) => Object.fromEntries(names.map((name) => {
@@ -211,7 +213,7 @@ for (const side of [-1, 1]) {
   open.position.set(x, EYE_Y, front(x, EYE_Y, -0.01));
   open.rotation.y = side * 0.33;
   eyes.open.add(open);
-  mesh(new THREE.SphereGeometry(0.17, 28, 20).scale(0.9, 1.15, 0.45), ink, open);
+  mesh(new THREE.SphereGeometry(0.17, 28, 20).scale(0.9, 1.15, 0.45), eyeGloss, open);
   mesh(new THREE.SphereGeometry(0.11, 20, 12).scale(0.95, 0.6, 0.25), iris, open, 0, -0.09, 0.064);
   mesh(new THREE.SphereGeometry(0.058, 14, 10), white, open, 0.045, 0.07, 0.072);
   mesh(new THREE.SphereGeometry(0.026, 10, 8), white, open, -0.055, -0.055, 0.092);
@@ -234,7 +236,7 @@ for (const side of [-1, 1]) {
     winker.position.set(x, EYE_Y, front(x, EYE_Y, -0.01));
     winker.rotation.y = side * 0.33;
     eyes.wink.add(winker);
-    mesh(new THREE.SphereGeometry(0.17, 28, 20).scale(0.9, 1.15, 0.45), ink, winker);
+    mesh(new THREE.SphereGeometry(0.17, 28, 20).scale(0.9, 1.15, 0.45), eyeGloss, winker);
     mesh(new THREE.SphereGeometry(0.058, 14, 10), white, winker, 0.045, 0.07, 0.072);
   }
   cheek.rotation.y = side * 0.6;
@@ -569,6 +571,53 @@ function applyStyle() {
   veinMaterial.color.set(colors.vein);
   iris.color.set(colors.iris);
   for (const [name, group] of Object.entries(accessories)) group.visible = name === worn;
+}
+
+// ---- fur ----
+
+// Fur is drawn as thin layers above the surface; each layer keeps only the tips of the hairs
+// that are still that long. The layers share the surface's geometry and colour.
+const FUR = { layers: 14, length: 0.045, density: 42 };
+const furCoats = new Map(); // surface material -> one material per layer
+function furLayers(surface) {
+  if (!furCoats.has(surface)) {
+    furCoats.set(surface, Array.from({ length: FUR.layers }, (_, i) => {
+      const h = (i + 1) / FUR.layers;
+      const material = new THREE.MeshStandardMaterial({ vertexColors: surface.vertexColors, roughness: 0.95 });
+      material.color = surface.color; // the same object, so theme changes reach the fur
+      material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, { furHeight: { value: h } });
+        shader.vertexShader = 'uniform float furHeight;\nvarying vec3 vFur;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vFur = position;
+          transformed += normalize(objectNormal) * ${FUR.length} * furHeight;
+          transformed.y -= ${FUR.length * 0.5} * furHeight * furHeight;`, // hairs droop a little
+        );
+        shader.fragmentShader = 'uniform float furHeight;\nvarying vec3 vFur;\n' + shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          vec3 strand = vFur * ${FUR.density.toFixed(1)};
+          float grows = fract(sin(dot(floor(strand), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+          if (grows < furHeight * 0.85 || length(fract(strand) - 0.5) > 0.82 - 0.42 * furHeight) discard;
+          diffuseColor.rgb *= mix(0.8, 1.2, furHeight) * (0.92 + 0.16 * grows);`,
+        );
+      };
+      return material;
+    }));
+  }
+  return furCoats.get(surface);
+}
+
+const bare = [];
+scene.traverse((object) => {
+  if (object.isMesh && (object.material === skin.material || object.material === limb)) bare.push(object);
+});
+for (const object of bare) {
+  for (const material of furLayers(object.material)) {
+    const layer = mesh(object.geometry, material, object);
+    layer.raycast = () => {}; // clicks are tested against the surface itself
+  }
 }
 
 // ---- floating extras and shadow ----

@@ -267,55 +267,182 @@ function tuft(c, x, y) {
   }
   mound(c, x, y + 1, 9);
 }
+// A rolled ball of snow: not quite round, lit from the upper left, with a grainy surface.
 function ball(c, x, y, radius) {
-  const fill = c.createRadialGradient(x - radius * 0.35, y - radius * 0.4, radius * 0.1, x, y, radius);
+  const outline = () => {
+    c.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const r = radius * (1 + 0.035 * Math.sin(a * 3 + radius) + 0.022 * Math.sin(a * 7 + radius * 3));
+      c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+    c.closePath();
+  };
+  const fill = c.createRadialGradient(x - radius * 0.45, y - radius * 0.5, radius * 0.1, x - radius * 0.1, y - radius * 0.1, radius * 1.25);
   fill.addColorStop(0, '#ffffff');
-  fill.addColorStop(0.65, '#eaf1fc');
-  fill.addColorStop(1, '#a9bfe2');
+  fill.addColorStop(0.5, '#e9f0fb');
+  fill.addColorStop(0.82, '#b6c8e8');
+  fill.addColorStop(1, '#8fa6d2');
+  outline();
   c.fillStyle = fill;
-  c.beginPath();
-  c.arc(x, y, radius, 0, Math.PI * 2);
   c.fill();
+  c.save();
+  outline();
+  c.clip();
+  for (let i = 0; i < radius * radius * 0.55; i++) {
+    const px = x + next(-1, 1) * radius;
+    const py = y + next(-1, 1) * radius;
+    c.fillStyle = next() < 0.55 ? 'rgba(255, 255, 255, 0.85)' : 'rgba(112, 138, 188, 0.28)';
+    c.fillRect(px, py, next(0.6, 1.5), next(0.6, 1.5));
+  }
+  for (let i = 0; i < 9; i++) puff(c, x + next(-0.8, 0.8) * radius, y + next(-0.8, 0.8) * radius, next(2, radius * 0.25), 'rgba(140, 166, 212, 0.16)', 'rgba(140, 166, 212, 0)');
+  // Light bounced up from the snow on the ground.
+  puff(c, x + radius * 0.2, y + radius * 0.95, radius * 0.7, 'rgba(236, 244, 255, 0.55)', 'rgba(236, 244, 255, 0)');
+  c.restore();
+}
+
+// A lump of coal with one small glint.
+function coal(c, x, y, size) {
+  puff(c, x + 0.6, y + 1, size * 1.5, 'rgba(90, 115, 165, 0.45)', 'rgba(90, 115, 165, 0)');
+  c.fillStyle = '#17181f';
+  c.beginPath();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const r = size * next(0.75, 1.2);
+    c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  }
+  c.fill();
+  c.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  c.fillRect(x - size * 0.45, y - size * 0.55, 0.9, 0.9);
+}
+
+// A forked stick, thinner towards the end, with snow lying on it.
+function twig(c, x, y, side) {
+  c.lineCap = 'round';
+  const limbs = [[0, 0, 11, -5, 3.2], [11, -5, 21, -15, 2.2], [21, -15, 25, -23, 1.2], [21, -15, 29, -16, 1.1], [12, -6, 17, -1, 1.1]];
+  for (const [ax, ay, bx, by, thick] of limbs) {
+    c.strokeStyle = '#4a3122';
+    c.lineWidth = thick;
+    c.beginPath();
+    c.moveTo(x + side * ax, y + ay);
+    c.lineTo(x + side * bx, y + by);
+    c.stroke();
+    c.strokeStyle = 'rgba(190, 150, 110, 0.55)';
+    c.lineWidth = thick * 0.3;
+    c.stroke();
+  }
+  mound(c, x + side * 16, y - 12, 5);
+}
+
+// Knitted wool: a filled shape with rows of stitches.
+function wool(c, path, box) {
+  c.save();
+  c.shadowColor = 'rgba(60, 80, 130, 0.45)';
+  c.shadowBlur = 3;
+  c.shadowOffsetY = 2;
+  c.fillStyle = '#b52f3d';
+  path();
+  c.fill();
+  c.restore();
+  c.save();
+  path();
+  c.clip();
+  c.lineWidth = 0.8;
+  const [left, top, wide, tall] = box;
+  for (let px = left; px < left + wide; px += 2.4) {
+    for (let py = top; py < top + tall; py += 2.6) {
+      c.strokeStyle = next() < 0.5 ? 'rgba(255, 150, 150, 0.5)' : 'rgba(80, 8, 20, 0.45)';
+      c.beginPath();
+      c.moveTo(px, py);
+      c.lineTo(px + 1.2, py + 1.8);
+      c.lineTo(px + 2.4, py);
+      c.stroke();
+    }
+  }
+  const round = c.createLinearGradient(left, 0, left + wide, 0);
+  round.addColorStop(0, 'rgba(255, 190, 180, 0.3)');
+  round.addColorStop(0.45, 'rgba(0, 0, 0, 0)');
+  round.addColorStop(1, 'rgba(40, 0, 15, 0.5)');
+  c.fillStyle = round;
+  c.fillRect(left, top, wide, tall);
+  c.restore();
 }
 
 function snowman(c, x, ground) {
-  puff(c, x + 6, ground - 2, 24, 'rgba(110, 140, 195, 0.28)', 'rgba(110, 140, 195, 0)');
-  ball(c, x, ground - 19, 21);
-  ball(c, x, ground - 48, 14);
-  c.strokeStyle = '#5a3d2b';
-  c.lineWidth = 2;
-  c.lineCap = 'round';
-  c.beginPath();
-  for (const side of [-1, 1]) {
-    c.moveTo(x + side * 14, ground - 30);
-    c.lineTo(x + side * 34, ground - 44);
-    c.moveTo(x + side * 27, ground - 39);
-    c.lineTo(x + side * 29, ground - 49);
-  }
-  c.stroke();
-  c.fillStyle = '#c23a46';
-  c.beginPath();
-  c.roundRect(x - 12, ground - 39, 24, 6, 3);
-  c.roundRect(x + 3, ground - 37, 6, 17, 2);
-  c.fill();
-  c.fillStyle = '#1f2230';
-  for (const [dx, dy] of [[-5, -51], [4, -51], [0, -25], [0, -17]]) {
+  twig(c, x - 14, ground - 33, -1);
+  twig(c, x + 14, ground - 33, 1);
+  ball(c, x, ground - 20, 22);
+  puff(c, x + 2, ground - 38, 13, 'rgba(90, 118, 172, 0.4)', 'rgba(90, 118, 172, 0)'); // shade under the head
+  ball(c, x, ground - 50, 14.5);
+  for (const [dx, dy] of [[-5, -54], [4.5, -54]]) coal(c, x + dx, ground + dy, 1.9);
+  for (const [dx, dy] of [[-4.5, -45], [-2, -43.5], [1, -43], [4, -43.5], [6.5, -45]]) coal(c, x + dx, ground + dy, 0.8);
+  for (const dy of [-27, -18, -9]) coal(c, x - 1, ground + dy, 2.1);
+  // Scarf: the hanging end first, then the band round the neck, then its fringe.
+  wool(c, () => {
     c.beginPath();
-    c.arc(x + dx, ground + dy, 1.8, 0, Math.PI * 2);
-    c.fill();
+    c.moveTo(x + 3, ground - 38);
+    c.quadraticCurveTo(x + 12, ground - 28, x + 8, ground - 16);
+    c.lineTo(x + 16, ground - 17);
+    c.quadraticCurveTo(x + 19, ground - 30, x + 11, ground - 40);
+    c.closePath();
+  }, [x + 3, ground - 41, 18, 27]);
+  c.strokeStyle = '#a82a38';
+  c.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    c.beginPath();
+    c.moveTo(x + 8.5 + i * 1.5, ground - 16 - i * 0.2);
+    c.lineTo(x + 8 + i * 1.6 + next(-0.8, 0.8), ground - 11 - next(0, 1.5));
+    c.stroke();
   }
-  c.fillRect(x - 12, ground - 62, 24, 3);
-  c.fillRect(x - 8, ground - 76, 16, 15);
-  c.fillStyle = '#c23a46';
-  c.fillRect(x - 8, ground - 66, 16, 4);
-  c.fillStyle = '#e8802c';
+  wool(c, () => {
+    c.beginPath();
+    c.moveTo(x - 13, ground - 42);
+    c.quadraticCurveTo(x, ground - 36, x + 13, ground - 42);
+    c.lineTo(x + 14, ground - 36);
+    c.quadraticCurveTo(x, ground - 28, x - 14, ground - 36);
+    c.closePath();
+  }, [x - 15, ground - 43, 30, 15]);
+  // Carrot, pointing left and a little down.
+  const nose = c.createLinearGradient(0, ground - 52, 0, ground - 45);
+  nose.addColorStop(0, '#ffb25a');
+  nose.addColorStop(0.5, '#e8741f');
+  nose.addColorStop(1, '#a9480f');
+  c.fillStyle = nose;
   c.beginPath();
-  c.moveTo(x - 1, ground - 48);
-  c.lineTo(x - 15, ground - 45);
-  c.lineTo(x - 1, ground - 43);
+  c.moveTo(x + 1, ground - 52);
+  c.quadraticCurveTo(x - 9, ground - 50.5, x - 17, ground - 45.5);
+  c.quadraticCurveTo(x - 8, ground - 45.5, x + 1, ground - 46);
+  c.quadraticCurveTo(x + 4, ground - 49, x + 1, ground - 52);
   c.fill();
+  c.strokeStyle = 'rgba(120, 50, 8, 0.6)';
+  c.lineWidth = 0.6;
+  for (const along of [3, 7, 11]) {
+    c.beginPath();
+    c.moveTo(x - along, ground - 50.5 + along * 0.25);
+    c.lineTo(x - along + 1.5, ground - 48.5 + along * 0.2);
+    c.stroke();
+  }
+  // Felt hat, a little askew, with snow settled on top.
+  c.save();
+  c.translate(x + 1, ground - 62);
+  c.rotate(0.11);
+  const felt = c.createLinearGradient(-12, 0, 12, 0);
+  felt.addColorStop(0, '#4a4f66');
+  felt.addColorStop(0.35, '#2b2e40');
+  felt.addColorStop(1, '#12131d');
+  c.fillStyle = felt;
+  c.beginPath();
+  c.ellipse(0, 0, 14, 3.2, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillRect(-8.5, -16, 17, 16);
+  c.beginPath();
+  c.ellipse(0, -16, 8.5, 2.2, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#b52f3d';
+  c.fillRect(-8.5, -5.5, 17, 3.5);
+  mound(c, -2, -17, 8);
+  c.restore();
 }
-
 let glints = []; // ice crystals that twinkle on the snow
 
 function paintScene(ratio) {
