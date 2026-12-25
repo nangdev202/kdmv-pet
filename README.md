@@ -1,127 +1,104 @@
 # KdmvPets
 
-Mochi, a desktop pet with moods and a local AI assistant.
+Mochi is a desktop pet for Windows. Keep Mochi company while you work, set a focus timer, or ask for a reminder. The pet and built-in timers work without an AI model or API key.
 
-## Run
+## Get started
 
-Double-click `start.bat`, or:
+### Run a portable build
 
-```
-npm install
+Extract the entire Windows ZIP into a folder you plan to keep. Open `KdmvPets.exe` inside the extracted folder. Keep the executable with its supporting files.
+
+To launch Mochi when you sign in, right-click the pet or its system tray icon and check **Start with Windows**. Uncheck it to stop automatic launches. If you move the app, turn startup off before moving it and back on from the new location.
+
+### Run from source
+
+Install [Node.js](https://nodejs.org/) with npm and download or clone this repository. Open a terminal in the project folder and run the following commands.
+
+```sh
+npm ci
 npm start
 ```
 
-## AI brain
-
-Mochi uses your local [Ollama](https://ollama.com) first, and starts it if needed. You can also add a Gemini, OpenAI or OpenRouter API key (open chat, press the gear). With **Local first** (the default) an online service is used only when the local AI fails, and Mochi says so. Online services receive your chat and may charge for it.
-
-## Alerts
-
-Press 3m, 5m, 10m or 30m in the chat panel (text in the box becomes the message), or right-click, **Alert me in**. Alerts chime and can be snoozed.
-
-## Voice
-
-| Feature | Needs |
-| --- | --- |
-| Reads English replies aloud (Windows voice) | Nothing |
-| Khmer voice, natural voices, listening | A KiriTTS API key with API access ([get one](https://www.kiritts.com/dashboard/api)) |
-
-Open chat, press the gear button and paste the key. It is stored encrypted on this PC. Then press the microphone button or Ctrl+Alt+V and talk; recording stops when you stop talking.
-
-The right-click menu sets the language you speak (Khmer by default), the voice, and whether replies are spoken. With a key, reply text and your recordings are sent to KiriTTS and use its credits.
-
-For Khmer messages Mochi uses a local `gemma4` model if installed, because small models write poor Khmer.
-
-## Look
-
-Right-click to choose a colour and an accessory. Mochi is 3D (drawn in code with three.js, in `src/renderer/pet3d.js`). Untick **3D look** in the right-click menu for the flat 2D version.
-
-## Helper features
-
-- **Status:** power, battery (on laptops), CPU, RAM and time, shown in the chat box and when you hover over the tray icon.
-- **Sleep:** naps after 5 minutes without input (1 minute at night) and wakes when you return.
-- **Alerts:** battery plugged in, unplugged, low (20% and 10%) and full; memory nearly full; stretch and water reminders.
-- **Focus timer:** 15, 25 or 50 minutes, followed by a 5 minute break.
-- **Reminders:** set them in chat, cancel them from the menu.
-
-All of these can be switched from the right-click menu.
-
-## Moods and moves
-
-Mochi winks, jumps, dances, spins, stretches, yawns, runs and looks around on its own. **Activity** in the right-click menu sets how often: Calm (default), Normal or Lively. Pet it several times for a shy face, shake it while dragging to make it dizzy, or pick a move from **Do a trick**.
-
-## More
-
-- **Copied text:** copy anything, then press **→KH**, **→EN**, **Sum up** or **Explain**. Under **Local first** this stays on your PC.
-- **To-do list:** say "add buy rice to my list", or type it and press 📝. Tick items off in the right-click menu.
-- **Friendship level:** grows when you care for Mochi, finish tasks and complete focus sessions.
-- **Game:** press ✊ in the chat panel.
-
-## Power
-
-Left alone for 3 minutes, Mochi runs out of power, naps for 15 to 30 seconds (in a nightcap, dreaming) and wakes up full. Petting, feeding, chatting or dragging fills it at once. Change the times or turn naps off under **Power** in the right-click menu, which also has **Today** (a daily summary) and **Open** (quick app launcher).
-
-## Alarms, snacks, eyes
-
-Say "wake me at 07:00 every day" to set an alarm (cancel it under **Reminders**). **Feed** offers four snacks. An optional 20-minute eye rest reminder is under **Alerts and sleep**.
-
-## Size, quiet and hiding
-
-The right-click menu has **Size** and **Quiet mode** (no sounds, speech or chatter; alerts you set still show). Ctrl+Alt+H hides or shows the pet. Say "call yourself Bubu" to rename it.
-
-## Shapes and play
-
-**Pet** in the right-click menu switches between Sprout, Cat, Bunny and Bear. Flick the pet to throw it; a hard hit makes it dizzy. **Follow my mouse** makes it trot after the cursor.
-
-## Outfits and startup
-
-Rub the mouse back and forth over the pet to stroke it. A Santa hat appears in late December (turn off **Holiday outfits** under Accessory). A crown unlocks at friendship level 3 and a wizard hat at level 5. **Start with Windows** is in the right-click menu.
-
-## Memory and files
-
-Say "remember that I like iced coffee"; delete facts under **What I remember**. Saved facts are sent to whichever AI answers you, including an online one if you use it. In chat, the file button summarises a text file (first 4000 characters).
-
-## Menu, ball and water
-
-The right-click menu is grouped: Play and care, Helpers, Look, Movement, Alerts and power, Voice and AI. **Play ball** tosses a ball around. Water reminders have a **Drank one** button, and **Today** counts your glasses.
-
-## Weather
-
-Snow, rain, blossom petals or autumn leaves fall across the screen; clicks pass straight through. It follows the season by default: change or turn it off under **Weather** in the right-click menu. Mochi wears a scarf in snow and holds an umbrella in rain.
-
-## Look at my screen
-
-In chat, type a question (or nothing) and press the eyes button. Mochi takes one picture of the screen and asks a local Ollama model that can see images, such as `gemma4`. The picture is not saved and never goes online. **Fireworks** show on New Year and Khmer New Year, or choose them under **Weather**.
-
-## Helpers
-
-Answers have a **Copy** button. Under **Helpers**: **Brief me** (also shown on the first start each day), a stopwatch, and **Favourites**, your own files, folders and apps, which you can also open by asking.
+On Windows, you can also double-click `start.bat`. It runs `npm install` if the dependencies folder is missing.
 
 ## Controls
 
-| Do this | What happens |
+| Action | Control |
 | --- | --- |
-| Click Mochi | Pet them |
-| Double-click Mochi, or Ctrl+Alt+P | Open or close chat |
-| Drag | Pick them up and drop them |
-| Right-click (pet or tray icon) | Feed, play, sleep, walking, AI model, quit |
+| Pet Mochi | Click or rub the pointer back and forth over the pet |
+| Move or toss Mochi | Drag and release, or flick to throw |
+| Open or close chat | Double-click Mochi or press **Ctrl+Alt+P** |
+| Hide or show Mochi | **Ctrl+Alt+H** |
+| Start voice input | Microphone button or **Ctrl+Alt+V** after voice setup |
+| Open settings or quit | Right-click Mochi or the tray icon |
 
-## Ask things like
+## Make Mochi yours
 
-- "Remind me in 10 minutes to drink water"
-- "Open calculator"
-- "Search the web for Angkor Wat opening hours"
-- "How much memory is my PC using?"
+- **Look** lets you choose a pet, colour, accessory and size. Switch off **3D look** for a flat 2D pet.
+- **Movement** controls how active Mochi is and whether the pet follows your mouse.
+- **Play and care** includes snacks, tricks and a ball game. Caring for Mochi, finishing tasks and completing focus sessions build friendship and unlock outfits.
+- **Alerts and power → Power** controls when Mochi runs out of energy and how long naps last. **Quiet mode** silences chatter and sounds while keeping visual alerts.
+- **Weather** adds seasonal effects across the desktop. Clicks pass through them. Choose **Off** for a clear screen.
 
-## Files
+## Everyday helpers
 
-| File | Job |
+For a quick reminder, type a message in chat and press **3m**, **5m**, **10m** or **30m**. You can snooze the alert when it appears.
+
+Open **Helpers** for a stopwatch, focus sessions, to-dos and favourite apps, files or folders. **Today** shows your focus minutes, completed tasks and glasses of water. Under **Alerts and power**, you can enable stretch, water and eye-rest reminders.
+
+With chat set up, try asking Mochi to do something specific.
+
+- “Remind me in 10 minutes to drink water.”
+- “Wake me at 07:00 every day.”
+- “Add buy rice to my list.”
+- “Open calculator.”
+- “Remember that I like iced coffee.”
+
+## Set up AI chat
+
+1. Install [Ollama](https://ollama.com/) and download a model that fits your PC. Run `ollama list` to check which models are installed.
+2. Open **AI** in the right-click menu and select a model. KdmvPets connects to Ollama at `127.0.0.1:11434` and tries to start it when needed.
+3. Double-click Mochi and send a message. To use Gemini, OpenAI or OpenRouter, open the gear in chat and add a provider key.
+
+**Local first** is the default. If Ollama fails, regular chat can fall back to a configured online provider. Mochi tells you when that happens. For local chat, choose **AI → AI brain → Local only (Ollama)** and select a locally installed model. Ollama models marked **runs online** use a remote service.
+
+### What gets shared
+
+| Feature | Data used |
 | --- | --- |
-| `src/main.js` | Window, movement, tray, reminders, saving |
-| `src/brain.js` | Needs and moods |
-| `src/ai.js` | Talks to Ollama |
-| `src/kiri.js` | KiriTTS speech and listening |
-| `src/tools.js` | What the AI may do on your PC (add new abilities here) |
-| `src/renderer/` | The pet's drawing, animations and chat box |
+| Chat and memory | The answering provider receives your message and saved facts. Remove facts under **What I remember**. |
+| Clipboard | Copy text and choose **→KH**, **→EN**, **Sum up** or **Explain**. These actions use Ollama under **Local first**. Selecting an online provider explicitly sends it the text. |
+| File summary | The file button summarises up to the first 4,000 characters of a text file. It follows the same provider rules as clipboard actions. |
+| Screen question | The eyes button captures the display Mochi is on and sends one image to a vision-capable Ollama model. KdmvPets does not save the screenshot. |
 
-Run tests with `npm test`.
+### Voice
+
+Windows can read English replies aloud without an API key. For Khmer speech and microphone input, add a [KiriTTS API key](https://www.kiritts.com/dashboard/api) using the gear in chat. Choose your spoken language and voice under **Voice**. Recording stops when you stop speaking.
+
+KiriTTS processes recordings for transcription and reply text for speech. Voice settings are separate from the chat provider. API keys are encrypted on this PC. Online AI and voice services may charge for usage.
+
+## Test and build
+
+Run these commands from the project folder after installing dependencies.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | Runs the Node.js test suite |
+| `npm run build` | Packages the app on Windows and prints the executable and ZIP paths |
+
+The build writes an unpacked app and `KdmvPets-<version>-win-<arch>.zip` under `dist/`. It includes Electron and the app’s runtime dependencies. Ollama models, the optional VoxCPM Python environment and personal voice samples are separate.
+
+### Project layout
+
+| Path | Responsibility |
+| --- | --- |
+| `src/main.js` | Windows, tray menus, shortcuts, startup, reminders and saved state |
+| `src/brain.js` | Pet needs and moods |
+| `src/ai.js` and `src/tools.js` | Model requests and actions Mochi can perform |
+| `src/kiri.js` and `src/voxcpm.js` | Speech integrations |
+| `src/renderer/` | Chat interface, pet animations and weather |
+| `scripts/build.js` | Portable Windows packaging |
+
+## License
+
+[MIT](LICENSE)
