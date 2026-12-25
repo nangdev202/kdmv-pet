@@ -90,6 +90,7 @@ meter::-webkit-meter-even-less-good-value { background: #f0647a; }
 
 #info { margin-bottom: 8px; font-size: 11px; text-align: center; color: var(--ink-soft); white-space: pre-wrap; }
 #info:empty { display: none; }
+#usage { margin-bottom: 8px; font-size: 11px; text-align: center; color: var(--ink-soft); white-space: pre-wrap; font-variant-numeric: tabular-nums; }
 
 /* ---- fields and buttons ---- */
 
@@ -135,6 +136,7 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #form button { flex: none; width: 40px; height: 40px; padding: 0; }
 #form button[type="submit"] { background: var(--accent); }
 #form button[type="submit"]:hover { background: color-mix(in srgb, var(--accent) 80%, var(--ink)); }
+#mic.on, #mic.on:hover:enabled { background: #ff8fa6; }
 
 /* ---- shortcut rows ---- */
 
@@ -176,7 +178,7 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #keyform label { display: block; margin-bottom: 4px; font-weight: 600; color: var(--ink-soft); }
 #keyform div { display: flex; gap: 6px; margin: 6px 0; }
 #service { width: 100%; height: 38px; padding: 0 9px; }
-#panel.keys #timers, #panel.keys #clip, #panel.keys #stats { display: none; }
+#panel.keys #timers, #panel.keys #clip, #panel.keys #stats, #panel.keys #usage { display: none; }
 
 #bubble button { min-height: 32px; margin: 8px 6px 0 0; padding: 0 14px; font-size: 13px; }
 

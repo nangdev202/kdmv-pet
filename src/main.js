@@ -7,9 +7,11 @@ const brain = require('./brain');
 const ai = require('./ai');
 const tools = require('./tools');
 const speech = require('./speech');
+const localVoice = require('./local-voice');
 const voxcpm = require('./voxcpm');
 const { createMonitor } = require('./alerts');
 const extras = require('./extras');
+const usage = require('./usage');
 const { glide, fly, ACTIVITY } = require('./motion');
 
 const BASE_WIDTH = 340;
@@ -19,6 +21,8 @@ let HEIGHT = BASE_HEIGHT;
 const HIDE_SHORTCUT = 'CommandOrControl+Alt+H';
 const FRAME_MS = 16;
 const CHAT_SHORTCUT = 'CommandOrControl+Alt+P';
+const TALK_SHORTCUT = 'CommandOrControl+Alt+V';
+const LANGUAGES = { 'km-KH': 'Khmer', 'en-US': 'English', '': 'Auto-detect' };
 
 let win;
 let tray;
@@ -60,6 +64,7 @@ let data = {
   pcAlerts: true,
   speakReplies: true,
   engine: 'standard', // or 'voxcpm' for the local VoxCPM2 voice
+  language: 'km-KH', // what you speak into the microphone
   stats: brain.freshStats(),
   reminders: [],
   savedAt: Date.now(),
@@ -410,6 +415,16 @@ function warmVoice() {
   }
 }
 
+function warmEars() {
+  if (localVoice.installed()) localVoice.warm(data.language).catch((error) => console.warn(error.message));
+}
+ipcMain.on('warm-voice', warmEars);
+
+function listen() {
+  openChat();
+  send('listen');
+}
+
 function helperMenu() {
   const toggle = (label, key) => ({
     label,
@@ -503,7 +518,14 @@ function voiceMenu() {
     save();
   };
   return [
+    { label: `Talk to ${data.petName}`, accelerator: TALK_SHORTCUT, click: listen },
     { label: 'Speak replies', type: 'checkbox', checked: data.speakReplies, click: (item) => set('speakReplies', item.checked) },
+    {
+      label: 'I speak',
+      submenu: Object.entries(LANGUAGES).map(([code, label]) => (
+        { label, type: 'radio', checked: data.language === code, click: () => set('language', code) }
+      )),
+    },
     {
       label: 'Voice engine',
       submenu: [
@@ -1080,8 +1102,30 @@ ipcMain.on('battery', (_event, value) => {
   battery = { level: Math.round(Number(value.level) * 100), charging: Boolean(value.charging) };
 });
 ipcMain.on('care', (_event, action) => care(action));
+// The live CPU and memory line, refreshed only while the chat panel is open.
+let usageTimer = null;
+let usageCpus = null;
+
+async function sendUsage() {
+  const cpus = os.cpus();
+  const cpu = usage.cpuBetween(usageCpus || cpus, cpus);
+  usageCpus = cpus;
+  const [used, loaded] = await Promise.all([
+    usage.usedMemory(),
+    fetch('http://127.0.0.1:11434/api/ps', { signal: AbortSignal.timeout(1000) }).then((res) => res.json()).catch(() => ({})),
+  ]);
+  const modelBytes = (loaded.models || []).reduce((sum, model) => sum + model.size, 0);
+  if (chatOpen) send('usage', usage.describe({ cpu, used, total: os.totalmem(), metrics: app.getAppMetrics(), modelBytes }));
+}
+
 ipcMain.on('chat-open', (_event, open) => {
   chatOpen = open;
+  clearInterval(usageTimer);
+  if (open) {
+    usageCpus = os.cpus();
+    app.getAppMetrics(); // the first reading only starts the clock
+    usageTimer = setInterval(sendUsage, 2000);
+  }
   if (open) {
     walkTarget = null;
     send('walk', 0);
@@ -1248,8 +1292,25 @@ ipcMain.handle('speak', async (_event, text) => {
       return { error: error.message };
     }
   }
-  // The system voice cannot read Khmer, so those replies are only shown.
-  return speech.hasKhmer(clean) ? {} : { local: clean };
+  // The system voice cannot read Khmer, so the local Khmer voice does.
+  if (!speech.hasKhmer(clean)) return { local: clean };
+  if (!localVoice.installed()) return {};
+  try {
+    return { audio: await localVoice.speak(clean), type: 'audio/wav' };
+  } catch (error) {
+    console.warn(error.message);
+    return { error: error.message };
+  }
+});
+
+ipcMain.handle('transcribe', async (_event, wav) => {
+  if (!localVoice.installed()) return { missing: true };
+  try {
+    return { text: await localVoice.transcribe(wav, data.language) };
+  } catch (error) {
+    console.warn(error.message);
+    return { error: error.message };
+  }
 });
 
 ipcMain.handle('save-key', async (_event, service, value) => {
@@ -1313,8 +1374,9 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('KdmvPets');
     load();
-    // The window needs no permissions at all.
-    session.defaultSession.setPermissionRequestHandler((_contents, _permission, allow) => allow(false));
+    localVoice.init(path.join(app.getPath('userData'), 'speech'));
+    // The only permission the window needs is the microphone.
+    session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) => allow(permission === 'media'));
     createWindow();
     win.webContents.once('did-finish-load', applySize);
     win.on('closed', () => app.quit());
@@ -1345,6 +1407,7 @@ if (!app.requestSingleInstanceLock()) {
 
     if (!globalShortcut.register(CHAT_SHORTCUT, openChat)) console.warn(`${CHAT_SHORTCUT} is taken by another app`);
     if (!globalShortcut.register(HIDE_SHORTCUT, toggleHidden)) console.warn(`${HIDE_SHORTCUT} is taken by another app`);
+    if (!globalShortcut.register(TALK_SHORTCUT, listen)) console.warn(`${TALK_SHORTCUT} is taken by another app`);
     await refreshModels();
     warmVoice();
 
@@ -1359,6 +1422,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
     voxcpm.stop();
+    localVoice.stop();
     if (dataFile) save();
   });
   app.on('window-all-closed', () => app.quit());
