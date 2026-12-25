@@ -87,7 +87,8 @@ function drawSettled() {
 // ---- winter scene: pines, drifts and a snowman that stay at the bottom right ----
 
 const SCENE = { width: 420, height: 270 };
-const scene = document.createElement('canvas');
+// Its own layer under the flakes, so it is painted once and not every frame.
+const scene = document.getElementById('scene');
 
 // The same numbers every time, so the scene looks the same after a resize.
 let seed = 1;
@@ -515,14 +516,13 @@ function newDrop(anywhere) {
 }
 
 function resize() {
-  const ratio = window.devicePixelRatio;
   width = window.innerWidth;
   height = window.innerHeight;
-  canvas.width = width * ratio;
-  canvas.height = height * ratio;
-  g.setTransform(ratio, 0, 0, ratio, 0, 0);
+  // One canvas pixel per point, not per screen pixel: a quarter of the work on a Retina display.
+  canvas.width = width;
+  canvas.height = height;
   const count = Math.round(kind.count * amount * Math.min(2, (width * height) / (1920 * 1080)));
-  if (type === 'snow') paintScene(ratio);
+  if (type === 'snow') paintScene(window.devicePixelRatio);
   settled = Array.from({ length: Math.ceil(width / STEP) + 1 }, () => 0);
   drops = type === 'fireworks' ? [] : Array.from({ length: count }, () => newDrop(true));
 }
@@ -595,18 +595,14 @@ function fireworks(t, dt) {
 let last = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (now - last < 32) return; // 30 frames a second is enough for weather
-  const dt = Math.min(0.05, (now - last) / 1000);
+  if (now - last < 49) return; // 20 frames a second is enough for weather
+  const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   const t = now / 1000;
   g.clearRect(0, 0, width, height);
   g.lineWidth = 1;
   if (type === 'fireworks') return fireworks(t, dt);
-  // The scene first, so flakes fall in front of it.
-  if (type === 'snow') {
-    g.drawImage(scene, width - SCENE.width, height - SCENE.height, SCENE.width, SCENE.height);
-    twinkle(t);
-  }
+  if (type === 'snow') twinkle(t);
   drops.forEach((drop, i) => {
     drop.y += drop.speed * dt;
     // Snow flutters on its own and is pushed by slow gusts, near flakes the most.
