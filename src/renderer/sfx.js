@@ -121,7 +121,7 @@ const sfx = (() => {
       if (power > loudest) [loudest, from] = [power, start];
     }
     const scores = [];
-    for (let lag = Math.floor(rate / 400); lag <= rate / 120; lag++) {
+    for (let lag = Math.floor(rate / 400); lag <= rate / 80; lag++) {
       let sum = 0;
       for (let i = from; i < from + size && i + lag < samples.length; i++) sum += samples[i] * samples[i + lag];
       scores.push([lag, sum]);
@@ -148,8 +148,9 @@ const sfx = (() => {
       const source = context.createBufferSource();
       const volume = context.createGain();
       source.buffer = clip.buffer;
-      // An octave under the tune, where the voice still sounds like words.
-      source.playbackRate.value = Math.min(2.8, Math.max(0.7, pitch / 2 / clip.pitch));
+      // Under the tune, where the voice still sounds like words: one octave for a high
+      // voice, two for the lower Khmer one.
+      source.playbackRate.value = Math.min(2.8, Math.max(0.7, pitch / (clip.pitch > 190 ? 2 : 4) / clip.pitch));
       const start = Math.max(context.currentTime, began + at);
       const end = start + length + 0.08;
       volume.gain.setValueAtTime(0.9, start);

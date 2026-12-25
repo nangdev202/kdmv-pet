@@ -1162,9 +1162,14 @@ function menu() {
     group('Sing', [
       { label: '🎅 All the Christmas songs', click: () => trick('sing:christmas', true) },
       // Christmas songs first, then the rest.
-      ...[true, false].flatMap((christmas) => [
+      // Khmer songs first, then Christmas songs, then the rest.
+      ...[
+        (id) => id.startsWith('km'),
+        (id, song) => !id.startsWith('km') && song[2],
+        (id, song) => !id.startsWith('km') && !song[2],
+      ].flatMap((belongs) => [
         { type: 'separator' },
-        ...Object.entries(SONGS).filter(([, song]) => song[2] === christmas)
+        ...Object.entries(SONGS).filter(([id, song]) => belongs(id, song))
           .map(([id, [label]]) => ({ label, click: () => trick(`sing:${id}`, true) })),
       ]),
       { type: 'separator' },
@@ -1549,10 +1554,14 @@ ipcMain.on('add-task', (_event, text) => {
   if (todos.add(text)) announce('📝 Added to your list.');
 });
 
-const voiceFolder = () => path.join(app.getPath('userData'), 'singing');
-ipcMain.handle('sing-voice', (_event, words) => singing.clips(voiceFolder(), words));
+const singingClips = (words) => singing.clips(
+  path.join(app.getPath('userData'), 'singing'),
+  words,
+  localVoice.installed() ? (text) => localVoice.speak(text, 1.25) : null,
+);
+ipcMain.handle('sing-voice', (_event, words) => singingClips(words));
 // Makes the singing voice ahead of time, so that the first song starts at once.
-const prepareSinging = () => singing.clips(voiceFolder(), Object.keys(SONGS).flatMap((id) => arrange(id).notes.map((note) => note[3])))
+const prepareSinging = () => singingClips(Object.keys(SONGS).flatMap((id) => arrange(id).notes.map((note) => note[3])))
   .catch((error) => console.warn(error.message));
 
 // Returns {audio} from VoxCPM2, {local: text} for the system voice, or nothing.

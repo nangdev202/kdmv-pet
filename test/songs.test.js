@@ -6,7 +6,7 @@ test('the voice has something to say on every note', () => {
   for (const [id, [, , , lines]] of Object.entries(SONGS)) {
     for (const [text, notes, said] of lines) {
       assert.strictEqual(said.split(' ').length, notes.split(' ').length, `${id}: ${text}`);
-      assert.match(said, /^[a-z' ]+$/, id);
+      assert.match(said, id.startsWith('km') ? /^[\p{Script=Khmer} ]+$/u : /^[a-z' ]+$/, id);
     }
   }
 });

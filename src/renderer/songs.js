@@ -6,6 +6,22 @@
   // Small letters are below middle range, a ' is above it.
   // id: [menu label, seconds per beat, is it for Christmas, lines]
   const SONGS = {
+    // In Khmer: our own simple words to familiar tunes. Their ids start with "km".
+    kmchristmas: ['🎄 ជូនពរបុណ្យណូអែល', 0.4, true, [
+      ['យើងជូនពររីករាយបុណ្យណូអែល', 'g C C:0.5 D:0.5 C:0.5 b:0.5 a a', 'យើង ជូន ពរ រីក រាយ បុណ្យ ណូ អែល'],
+      ['យើងជូនពររីករាយបុណ្យណូអែល', 'a D D:0.5 E:0.5 D:0.5 C:0.5 b g', 'យើង ជូន ពរ រីក រាយ បុណ្យ ណូ អែល'],
+      ['និងឆ្នាំថ្មីរីករាយណា', 'g:0.5 g:0.5 a D b C:3', 'និង ឆ្នាំ ថ្មី រីក រាយ ណា'],
+    ]],
+    kmbirthday: ['🎂 រីករាយថ្ងៃកំណើត', 0.45, false, [
+      ['រីករាយថ្ងៃកំណើតអ្នក', 'C:0.75 C:0.25 D C F E:2', 'រីក រាយ ថ្ងៃ កំ ណើត អ្នក'],
+      ['រីករាយថ្ងៃកំណើតអ្នក', 'C:0.75 C:0.25 D C G F:2', 'រីក រាយ ថ្ងៃ កំ ណើត អ្នក'],
+      ['រីករាយថ្ងៃកំណើតមិត្តខ្ញុំ', "C:0.75 C:0.25 C' A F E D", 'រីក រាយ ថ្ងៃ កំ ណើត មិត្ត ខ្ញុំ'],
+      ['រីករាយថ្ងៃកំណើតអ្នក', 'Bb:0.75 Bb:0.25 A F G F:3', 'រីក រាយ ថ្ងៃ កំ ណើត អ្នក'],
+    ]],
+    kmstar: ['⭐ ផ្កាយតូច', 0.42, false, [
+      ['ផ្កាយតូចតូចភ្លឺចែងចាំងណា', 'C C G G A A G:2', 'ផ្កាយ តូច តូច ភ្លឺ ចែង ចាំង ណា'],
+      ['ខ្ញុំចូលចិត្តមើលអ្នករាល់យប់', 'F F E E D D C:2', 'ខ្ញុំ ចូល ចិត្ត មើល អ្នក រាល់ យប់'],
+    ]],
     jingle: ['🔔 Jingle Bells', 0.28, true, [
       ['Jingle bells, jingle bells,', 'E E E:2 E E E:2', "jin gul bells jin gul bells"],
       ['Jingle all the way!', 'E G C:1.5 D:0.5 E:4', "jin gul all the way"],

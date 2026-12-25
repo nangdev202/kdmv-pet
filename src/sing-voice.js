@@ -1,5 +1,5 @@
-// The sounds of the pet's singing voice: each syllable spoken on one flat note by the Mac's
-// "Fred" voice. The window moves them to the notes of the song. Kept on disk once made.
+// The sounds of the pet's singing voice: each syllable spoken on its own, in English by the
+// Mac's "Fred" voice on one flat note, in Khmer by the pet's local Khmer voice. The window moves them to the notes of the song. Kept on disk once made.
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
@@ -15,17 +15,25 @@ function record(syllable, file) {
   });
 }
 
-// Gives back {syllable: wav bytes} for the plain words asked for.
-async function clips(folder, syllables) {
-  if (!available() || !Array.isArray(syllables)) return {};
-  const wanted = [...new Set(syllables)].filter((s) => /^[a-z']{1,12}$/.test(s)).slice(0, 200);
+const isEnglish = (s) => /^[a-z']{1,12}$/.test(s);
+const isKhmer = (s) => /^\p{Script=Khmer}{1,12}$/u.test(s);
+
+// Gives back {syllable: wav bytes} for the plain words asked for. khmer(text) makes a
+// Khmer recording; without it those words are left to the tune.
+async function clips(folder, syllables, khmer) {
+  if (!Array.isArray(syllables)) return {};
+  const wanted = [...new Set(syllables)].filter((s) => (isEnglish(s) && available()) || isKhmer(s)).slice(0, 400);
   fs.mkdirSync(folder, { recursive: true });
   const found = {};
   // A few at a time, so that the first song starts soon without swamping the Mac.
   for (let i = 0; i < wanted.length; i += 4) {
     await Promise.all(wanted.slice(i, i + 4).map(async (syllable) => {
       const file = path.join(folder, `${syllable}.wav`);
-      if (!fs.existsSync(file)) await record(syllable, file);
+      if (!fs.existsSync(file)) {
+        if (isEnglish(syllable)) await record(syllable, file);
+        else if (khmer) fs.writeFileSync(file, Buffer.from(await khmer(syllable)));
+        else return;
+      }
       found[syllable] = fs.readFileSync(file);
     }));
   }
