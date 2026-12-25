@@ -16,6 +16,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(24, WIDTH / HEIGHT, 0.1, 50);
 camera.position.set(0, 1.9, 8.2);
 camera.lookAt(0, 1.02, 0);
+// Draw everything lower, so the feet meet the bottom of the window: that is the floor of the screen.
+camera.setViewOffset(WIDTH, HEIGHT, 0, -23, WIDTH, HEIGHT);
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.9));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -607,9 +609,28 @@ const extras = {
   sparkle: [sprite('✦', 0.32, '#ffd25a', '#c9861a'), sprite('✦', 0.24, '#ffd25a', '#c9861a')],
 };
 
-const shadow = mesh(new THREE.CircleGeometry(1, 32), flat(0x000000, { transparent: true, opacity: 0.18, depthWrite: false }), scene);
-shadow.rotation.x = -Math.PI / 2;
-shadow.scale.set(1.05, 0.6, 1);
+// Shadows fade out softly: a wide one under the body and a darker one where each foot touches.
+const shade = document.createElement('canvas');
+shade.width = shade.height = 64;
+{
+  const g = shade.getContext('2d');
+  const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  fade.addColorStop(0, 'rgba(20, 28, 55, 1)');
+  fade.addColorStop(0.55, 'rgba(20, 28, 55, 0.7)');
+  fade.addColorStop(1, 'rgba(20, 28, 55, 0)');
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 64, 64);
+}
+const shadeMap = new THREE.CanvasTexture(shade);
+function softShadow(opacity) {
+  const patch = mesh(new THREE.CircleGeometry(1, 32), flat(0xffffff, { map: shadeMap, transparent: true, opacity, depthWrite: false }), scene);
+  patch.rotation.x = -Math.PI / 2;
+  return patch;
+}
+const shadow = softShadow(0.32);
+shadow.scale.set(1.3, 0.75, 1);
+const footShadows = feet.map(() => softShadow(0.45));
+const footPlace = new THREE.Vector3();
 
 // ---- animation ----
 
@@ -701,11 +722,11 @@ function animate(now) {
   if (has('crying')) x = wave(t, 0.3) * 0.02;
   if (walking) {
     tilt = wave(t, 0.5) * 0.09;
-    lift = Math.abs(wave(t, 0.5)) * 0.07;
+    lift = Math.abs(wave(t, 0.5)) * 0.05;
   }
   if (running) {
     tilt = -direction * 0.2 + wave(t, 0.26) * 0.05;
-    lift = Math.abs(wave(t, 0.26)) * 0.16;
+    lift = Math.abs(wave(t, 0.26)) * 0.1;
   }
   if (has('dancing')) {
     tilt = wave(t, 1) * 0.2;
@@ -792,7 +813,11 @@ function animate(now) {
     const period = running ? 0.26 : 0.5;
     const moving = walking || running || has('dancing');
     const step = moving ? Math.max(0, wave(t + i * period / 2, period)) * (running ? 0.26 : 0.16) : 0;
-    foot.position.y = ease(foot.position.y, 0.15 + step - (dragged ? 0.09 + wave(t + i * 0.3, 0.6) * 0.05 : 0), 25, dt);
+    const height = 0.15 + step - (dragged ? 0.09 + wave(t + i * 0.3, 0.6) * 0.05 : 0);
+    foot.userData.height = ease(foot.userData.height ?? 0.15, height, 25, dt);
+    // While stepping, the body bobs and leans but the feet stay on the floor.
+    const bob = moving ? pose.lift + foot.position.x * Math.sin(pose.tilt) : 0;
+    foot.position.y = foot.userData.height - bob;
   });
 
   arms.forEach((arm, i) => {
@@ -825,9 +850,19 @@ function animate(now) {
   const bounce = running ? direction * 0.5 : has('excited', 'dancing') ? wave(t, 0.5) * 0.4 : wave(t, 3.4) * 0.13;
   sprout.rotation.z = ease(sprout.rotation.z, droopy ? -0.6 : bounce, 7, dt);
 
-  shadow.scale.set((1.05 - pose.lift * 0.5) * girth, 0.6 - pose.lift * 0.3, 1);
+  shadow.scale.set((1.3 - pose.lift * 0.6) * girth, 0.75 - pose.lift * 0.4, 1);
   shadow.position.x = pose.x;
   shadow.visible = !dragged;
+  pet.updateMatrixWorld();
+  feet.forEach((foot, i) => {
+    foot.getWorldPosition(footPlace);
+    const raised = Math.max(0, footPlace.y - 0.15); // a lifted foot casts a fainter, smaller shadow
+    const patch = footShadows[i];
+    patch.visible = !dragged && raised < 0.3;
+    patch.position.set(footPlace.x, 0.002, footPlace.z);
+    patch.scale.set(0.4 - raised * 0.5, 0.34 - raised * 0.4, 1);
+    patch.material.opacity = Math.max(0, 0.45 - raised * 1.5);
+  });
 
   // ---- things floating around ----
   show(extras.zzz, asleep, (s, i) => s.position.set(0.9 + i * 0.22, 1.55 + i * 0.25 + wave(t + i * 0.4, 2.4) * 0.08, 0.5));

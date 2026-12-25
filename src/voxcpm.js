@@ -6,8 +6,28 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const PYTHON = path.join(ROOT, '.venv-voice', ...(process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python']));
-const SERVER = path.join(ROOT, 'voice', 'voxcpm_server.py');
+const INTERPRETER = path.join('.venv-voice', ...(process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python']));
+
+function isProject(folder) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8')).name === 'kdmvpets';
+  } catch {
+    return false;
+  }
+}
+
+// The voice setup lives in the project folder. A built app (dist/build-x/...) does not carry it,
+// so look upwards for that folder. The server and Mochi's voice sample are used from there too.
+function findHome(start) {
+  for (let folder = start; ; folder = path.dirname(folder)) {
+    if (fs.existsSync(path.join(folder, INTERPRETER)) && isProject(folder)) return folder;
+    if (folder === path.dirname(folder)) return start;
+  }
+}
+
+const HOME = findHome(ROOT);
+const PYTHON = path.join(HOME, INTERPRETER);
+const SERVER = path.join(HOME, 'voice', 'voxcpm_server.py');
 const token = crypto.randomBytes(24).toString('hex');
 
 let child = null;
@@ -58,4 +78,4 @@ function stop() {
   child?.kill();
 }
 
-module.exports = { installed, start, speak, stop };
+module.exports = { installed, start, speak, stop, findHome };
