@@ -106,6 +106,11 @@ const definitions = [
     },
   },
   {
+    name: 'pc_status',
+    description: 'Get the battery level and whether it is charging, CPU and memory use right now, and the time.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
     name: 'system_info',
     description: 'Get memory use, CPU model and uptime of this PC.',
     parameters: { type: 'object', properties: {} },
@@ -169,6 +174,7 @@ async function run(name, args, env) {
     const gone = env.memory.remove(args.text);
     return gone ? `Forgot: ${gone}` : 'Error: I have no saved fact like that.';
   }
+  if (name === 'pc_status') return env.status();
   if (name === 'open_favorite') {
     return env.openFavorite(args.name);
   }

@@ -19,7 +19,8 @@ function createMonitor() {
   let charging = null;
   let memorySince = null;
   let memoryWarned = -Infinity;
-  let bedtimeSaid = false;
+  let bedtimeAt = -Infinity;
+  const mealSaid = {}; // meal -> the day it was mentioned
 
   // input: { idleSeconds, hour, battery: {level 0-100, charging} | null,
   //          memory 0-1, focus, settings: {autoSleep, breakMinutes, waterMinutes, pcAlerts} }, 0 minutes = off
@@ -58,10 +59,18 @@ function createMonitor() {
       }
     }
 
-    if (!isNight(hour)) bedtimeSaid = false;
-    else if (settings.autoSleep && !bedtimeSaid && idleSeconds < 60) {
-      bedtimeSaid = true;
-      say("🌙 It's late. Don't stay up too long, okay?");
+    // Late at night, ask again every half hour for as long as someone is still up.
+    if (!isNight(hour)) bedtimeAt = -Infinity;
+    else if (settings.autoSleep && idleSeconds < 60 && now - bedtimeAt >= 30 * 60000) {
+      bedtimeAt = now;
+      say("🌙 It's late. Time to sleep, okay? I'll see you tomorrow.", true);
+    }
+
+    const meal = { 12: 'lunch', 19: 'dinner' }[hour];
+    const today = new Date(now).toDateString();
+    if (settings.mealReminders && meal && !focus && idleSeconds < 120 && mealSaid[meal] !== today) {
+      mealSaid[meal] = today;
+      say(`🍚 It's ${meal} time. Please go and eat something!`, true);
     }
 
     if (!settings.pcAlerts) return events;

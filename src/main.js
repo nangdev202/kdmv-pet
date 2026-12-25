@@ -12,6 +12,7 @@ const voxcpm = require('./voxcpm');
 const { createMonitor } = require('./alerts');
 const extras = require('./extras');
 const usage = require('./usage');
+const khmer = require('./khmer');
 const { glide, fly, ACTIVITY } = require('./motion');
 
 const BASE_WIDTH = 340;
@@ -62,14 +63,27 @@ let data = {
   cloudModels: {},
   apiKeys: {},
   pcAlerts: true,
+  mealReminders: true,
   speakReplies: true,
   engine: 'standard', // or 'voxcpm' for the local VoxCPM2 voice
   language: 'km-KH', // what you speak into the microphone
+  replyIn: 'km', // the language of replies: 'km', 'en' or 'auto' to match yours
+  voiceRate: 1,
   fullChat: false, // show the meters and shortcut rows in the chat, not only the input
   wakeWord: false, // keep the microphone open for "Hey <name>"
   stats: brain.freshStats(),
   reminders: [],
   savedAt: Date.now(),
+};
+// What the settings form in the chat may change, and to which values.
+const SETTINGS = {
+  replyIn: ['km', 'en', 'auto'],
+  language: ['km-KH', 'en-US', ''],
+  voiceRate: [0.85, 1, 1.2],
+  speakReplies: [true, false],
+  wakeWord: [true, false],
+  mealReminders: [true, false],
+  fullChat: [true, false],
 };
 let history = [];
 let models = [];
@@ -138,6 +152,7 @@ const sendState = () => send('state', {
   sleeping,
   weather: extras.weatherFor(data.weather, new Date()),
   wakeWord: data.wakeWord && localVoice.installed(),
+  settings: Object.fromEntries(Object.keys(SETTINGS).map((key) => [key, data[key]])),
   fullChat: data.fullChat,
   food,
   kind: data.kind,
@@ -289,12 +304,17 @@ function toggleStopwatch() {
 function showBrief() {
   win.showInactive();
   send('alert', {
-    text: extras.brief({ hour: new Date().getHours(), petName: data.petName, todos: data.todos, reminders: data.reminders }),
+    text: localise(extras.brief({ hour: new Date().getHours(), petName: data.petName, todos: data.todos, reminders: data.reminders })),
     quiet: data.quiet,
   });
 }
 
 const env = {
+  async status() {
+    const power = hasBattery && battery ? `Battery ${battery.level}%, ${battery.charging ? 'charging' : 'not charging'}.` : 'No battery reading.';
+    const used = await usage.usedMemory();
+    return `${power} CPU ${cpu}%. Memory ${(used / 1024 ** 3).toFixed(1)} of ${Math.round(os.totalmem() / 1024 ** 3)} GB in use. Time ${new Date().toLocaleTimeString()}.`;
+  },
   async openFavorite(name) {
     const favorite = extras.findFavorite(data.favorites, name);
     if (!favorite) return `Error: no favourite like that. Saved: ${data.favorites.map((f) => f.name).join(', ') || 'none'}.`;
@@ -764,7 +784,11 @@ function badgeText() {
   return parts.map((part) => part.replace(/\s/g, '\u00a0')).join('\u00a0\u00b7 ');
 }
 
-function announce(text, notify = false, snooze = '', action = '') {
+// The app's own messages follow the reply language too.
+const localise = (text) => (data.replyIn === 'km' ? khmer.toKhmer(text) : text);
+
+function announce(message, notify = false, snooze = '', action = '') {
+  const text = localise(message);
   // Quiet mode and hiding: only things that matter get through.
   const important = notify || Boolean(snooze);
   if (!important && (data.quiet || !win.isVisible())) return;
@@ -789,7 +813,7 @@ function checkPc() {
     battery: hasBattery ? battery : null,
     memory: memoryUsed(),
     focus: focus?.kind === 'focus',
-    settings: data.quiet ? { ...data, breakMinutes: 0, waterMinutes: 0 } : data,
+    settings: data.quiet ? { ...data, breakMinutes: 0, waterMinutes: 0, mealReminders: false } : data,
   });
   // Eye rest: every 20 minutes at the screen, look away for 20 seconds.
   if (powerMonitor.getSystemIdleTime() >= 120) eyeMinutes = 0;
@@ -949,6 +973,7 @@ function menu() {
 
   return Menu.buildFromTemplate([
     { label: `Chat with ${data.petName}`, accelerator: CHAT_SHORTCUT, click: openChat },
+    { label: 'Lunch and dinner reminders', type: 'checkbox', checked: data.mealReminders, click: (item) => { data.mealReminders = item.checked; save(); } },
     { label: 'Show all chat options', type: 'checkbox', checked: data.fullChat, click: (item) => { data.fullChat = item.checked; save(); sendState(); } },
     ...pick('Alert me in'),
     { type: 'separator' },
@@ -1012,7 +1037,7 @@ async function showMenu() {
 
 // Small models write poor Khmer, so use a local Gemma for Khmer messages if there is one.
 function modelFor(message) {
-  if (!speech.hasKhmer(message)) return data.model;
+  if (!speech.hasKhmer(message) && data.replyIn !== 'km') return data.model;
   return models.find((m) => m.startsWith('gemma4') && !m.includes('cloud')) || data.model;
 }
 
@@ -1113,6 +1138,12 @@ ipcMain.on('copy', (_event, text) => clipboard.writeText(String(text).slice(0, 2
 ipcMain.on('battery', (_event, value) => {
   battery = { level: Math.round(Number(value.level) * 100), charging: Boolean(value.charging) };
 });
+ipcMain.on('set-setting', (_event, key, value) => {
+  if (!Object.hasOwn(SETTINGS, key) || !SETTINGS[key].includes(value)) return;
+  data[key] = value;
+  save();
+  sendState();
+});
 ipcMain.on('care', (_event, action) => care(action));
 // The live CPU and memory line, refreshed only while the chat panel is open.
 let usageTimer = null;
@@ -1139,7 +1170,7 @@ ipcMain.on('chat-open', (_event, open) => {
     if (data.fullChat) usageTimer = setInterval(sendUsage, 2000);
     // Load the local model while the question is being typed. Ollama frees it again when idle.
     if (data.provider === 'auto' || data.provider === 'ollama') {
-      ai.ensureOllama().then(() => ai.preload(data.model)).catch((error) => console.warn(error.message));
+      ai.ensureOllama().then((found) => { models = found; return ai.preload(modelFor('')); }).catch((error) => console.warn(error.message));
     }
   }
   if (open) {
@@ -1198,6 +1229,7 @@ async function respond(message, { providers = brains(), remember = true, images,
           petName: data.petName,
           stats: data.stats,
           history: messages,
+          replyIn: remember ? data.replyIn : 'auto', // copied-text jobs choose their own language
           useTools: remember,
           facts: remember ? data.memory : [],
           env,
@@ -1309,10 +1341,11 @@ ipcMain.handle('speak', async (_event, text) => {
     }
   }
   // The system voice cannot read Khmer, so the local Khmer voice does.
-  if (!speech.hasKhmer(clean)) return { local: clean };
+  const rate = data.voiceRate;
+  if (!speech.hasKhmer(clean)) return { local: clean, rate };
   if (!localVoice.installed()) return {};
   try {
-    return { audio: await localVoice.speak(clean), type: 'audio/wav' };
+    return { audio: await localVoice.speak(khmer.sayNumbers(clean)), type: 'audio/wav', rate };
   } catch (error) {
     console.warn(error.message);
     return { error: error.message };
@@ -1413,7 +1446,7 @@ if (!app.requestSingleInstanceLock()) {
     win.webContents.once('did-finish-load', () => setTimeout(() => {
       const today = new Date().toDateString();
       if (data.briefed === today) {
-        send('alert', { text: extras.greeting(new Date().getHours(), data.petName, data.todos.length) });
+        send('alert', { text: localise(extras.greeting(new Date().getHours(), data.petName, data.todos.length)) });
         return;
       }
       data.briefed = today;

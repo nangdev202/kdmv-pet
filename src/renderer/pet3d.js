@@ -653,6 +653,7 @@ const extras = {
   notes: [sprite('♪', 0.42, '#7b5cd6'), sprite('♫', 0.46, '#e0608a')],
   tears: [sprite('💧', 0.24), sprite('💧', 0.24)],
   stars: [0, 1, 2].map(() => sprite('★', 0.28, '#ffd25a', '#c9861a')),
+  listening: [sprite('👂', 0.55)],
   proud: [sprite('🏅', 0.5)],
   laughing: [sprite('😂', 0.45)],
   scared: [sprite('💦', 0.4)],
@@ -750,7 +751,7 @@ function animate(now) {
   brows.visible = has('angry');
 
   // How far the eyes are open: wide, normal, half shut or mid blink.
-  const wide = has('surprised', 'excited', 'curious', 'scared') ? 1.22 : 1;
+  const wide = has('surprised', 'excited', 'curious', 'scared', 'listening') ? 1.22 : 1;
   const lids = has('sleepy') ? 0.42 + wave(t, 5) * 0.1 : has('bored') ? 0.45 : 1;
   const blink = t % 4.5 > 4.35 || (t % 11 > 10.6 && t % 11 < 10.72) ? 0.1 : 1;
   for (const open of blinkers) open.scale.set(wide, wide * lids * blink, wide);
@@ -809,6 +810,10 @@ function animate(now) {
     x = wave(t + 0.22, 0.9) * 0.1;
   }
   if (has('sleepy')) tilt = wave(t, 5) * 0.07;
+  if (has('listening')) {
+    tilt = 0.14 + wave(t, 1.6) * 0.02; // head to one side, all ears
+    sy += 0.04;
+  }
   if (has('proud')) {
     sy += 0.07;
     sx -= 0.02;
@@ -969,7 +974,7 @@ function animate(now) {
     s.position.set(i ? 1.25 : -1.25, (i ? 1.3 : 1.65) + wave(t + i * 0.5, 1.6) * 0.1, 0.3);
     s.material.rotation = wave(t + i, 3) * 0.6;
   });
-  for (const name of ['proud', 'laughing', 'scared', 'confused', 'bored']) {
+  for (const name of ['listening', 'proud', 'laughing', 'scared', 'confused', 'bored']) {
     show(extras[name], has(name), (s) => s.position.set(1.05, 1.65 + wave(t, 1.2) * 0.08, 0.5));
   }
   show(extras.celebrating, has('celebrating'), (s, i) => s.position.set(i ? 1.15 : -1.15, 1.5 + wave(t + i * 0.4, 0.8) * 0.15, 0.4));

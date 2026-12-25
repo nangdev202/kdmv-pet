@@ -52,7 +52,34 @@ let listening = false;
 let speaking = false;
 let speechId = 0; // newer speech replaces older
 
+// A small pill that says what is happening with your voice.
+let writing = false; // turning the recording into text
+let noticed = ''; // the wake word listener heard something
+let youSaid = '';
+
+function showStatus() {
+  const [kind, text] = listening ? ['listening', 'Listening… speak']
+    : writing ? ['writing', 'Got it, writing…']
+      : thinking ? ['thinking', youSaid ? `You said: “${youSaid}”` : 'Thinking…']
+        : speaking ? ['speaking', 'Speaking…']
+          : noticed ? ['noticed', noticed] : ['', ''];
+  $('status').hidden = !kind;
+  $('status').className = kind;
+  // With the chat open, your turn is shown in the input's place, left of the buttons.
+  const inRow = !panel.hidden && ['listening', 'writing', 'thinking'].includes(kind);
+  if (inRow !== ($('status').parentElement === $('form'))) {
+    if (inRow) $('form').insertBefore($('status'), $('type'));
+    else $('stack').insertBefore($('status'), panel);
+  }
+  input.hidden = inRow;
+  const talking = listening ? 'Stop listening' : 'Talk (Ctrl+Alt+V)';
+  $('mic').title = talking;
+  $('mic').setAttribute('aria-label', talking);
+  $('status-text').textContent = text;
+}
+
 function render() {
+  showStatus();
   let look = sleeping ? 'sleeping' : mood;
   if (reaction) look = reaction;
   if (thinking) look = 'thinking';
@@ -103,6 +130,11 @@ function setChat(open) {
   }
   if (panel.hidden === open) sfx.play(open ? 'open' : 'close');
   panel.hidden = !open;
+  if (!open) {
+    panel.classList.remove('typing');
+    showSettings(false);
+  }
+  showStatus(); // moves between the chat row and above the pet
   window.pet.chatOpen(open);
   if (open) input.focus();
 }
@@ -123,7 +155,7 @@ async function speak(text) {
   if (!result.audio && !result.local) return talk(Math.min(4000, text.length * 40));
   speaking = true;
   render();
-  await (result.audio ? voiceIO.play(result.audio, result.type) : voiceIO.speakLocal(result.local));
+  await (result.audio ? voiceIO.play(result.audio, result.type, result.rate) : voiceIO.speakLocal(result.local, result.rate));
   if (id !== speechId) return;
   speaking = false;
   render();
@@ -270,20 +302,28 @@ async function listen() {
   say(`${petName} is listening…`, 0);
   render();
   try {
-    const wav = await voiceIO.record();
+    youSaid = '';
+    const wav = await voiceIO.record((level) => $('status').style.setProperty('--level', level));
     listening = false;
+    sfx.play('close');
+    writing = Boolean(wav);
     render();
     if (!wav) return say("I didn't hear anything.");
     say('Writing that down…', 0);
     const result = await window.pet.transcribe(wav);
+    writing = false;
+    render();
     if (result.missing) return say('Voice is not set up on this computer yet.');
     if (result.error) return say(`I couldn't hear that. ${result.error}`);
     if (!result.text) return say("I didn't catch that.");
+    youSaid = result.text;
     await send(result.text);
   } catch (error) {
     console.error(error);
     say(`I can't use the microphone. ${error.message}`);
   } finally {
+    youSaid = '';
+    writing = false;
     listening = false;
     $('mic').classList.remove('on');
     render();
@@ -292,16 +332,43 @@ async function listen() {
 
 $('mic').addEventListener('click', listen);
 
+function showSettings(open) {
+  $('settingsform').hidden = !open;
+  panel.classList.toggle('settings', open);
+  if (open) bubble.hidden = true;
+}
+$('options').addEventListener('click', () => showSettings(true));
+$('settingsdone').addEventListener('click', () => showSettings(false));
+$('settingsform').addEventListener('submit', (event) => event.preventDefault());
+for (const field of document.querySelectorAll('[data-setting]')) {
+  field.addEventListener('change', () => {
+    const value = field.type === 'checkbox' ? field.checked
+      : field.dataset.setting === 'voiceRate' ? Number(field.value) : field.value;
+    window.pet.setSetting(field.dataset.setting, value);
+  });
+}
+// The small chat is only icons until you choose to type.
+$('type').addEventListener('click', () => {
+  if (panel.classList.toggle('typing')) input.focus();
+});
+
 // "Hey Mochi": off unless switched on in the menu, and never while the pet is hidden.
 let wakeWord = false;
 let checkingWake = false;
+let noticedTimer;
 const busyTalking = () => listening || speaking || answering;
 
 async function onClip(wav) {
   if (checkingWake || busyTalking()) return;
   checkingWake = true;
+  clearTimeout(noticedTimer);
+  noticed = '👂 I hear something…';
+  showStatus();
   try {
     const heard = await window.pet.wakeCheck(wav);
+    noticed = heard ? '' : `Say “Hey ${petName}” to talk to me`;
+    noticedTimer = setTimeout(() => { noticed = ''; showStatus(); }, 1800);
+    showStatus();
     if (!heard || busyTalking()) return;
     setChat(true);
     if (heard.rest) await send(heard.rest);
@@ -410,6 +477,11 @@ window.pet.on('state', (state) => {
     document.documentElement.style.setProperty(`--${part}`, (THEMES[state.theme] || THEMES.mint)[part]);
   }
   sfx.enable(state.sounds);
+  for (const field of document.querySelectorAll('[data-setting]')) {
+    const value = state.settings[field.dataset.setting];
+    if (field.type === 'checkbox') field.checked = value;
+    else field.value = value;
+  }
   panel.classList.toggle('compact', !state.fullChat);
   if (wakeWord !== state.wakeWord) {
     wakeWord = state.wakeWord;

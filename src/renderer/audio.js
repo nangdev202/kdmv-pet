@@ -30,7 +30,7 @@ const voiceIO = (() => {
   }
 
   // Resolves with WAV bytes, or null if nothing was said.
-  async function record() {
+  async function record(onLevel = () => {}) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const context = new AudioContext({ sampleRate: RATE });
     const recorder = new MediaRecorder(stream);
@@ -46,6 +46,7 @@ const voiceIO = (() => {
       analyser.getFloatTimeDomainData(window_);
       const level = Math.sqrt(window_.reduce((sum, s) => sum + s * s, 0) / window_.length);
       const now = Date.now();
+      onLevel(Math.min(1, level / (LOUD * 6)));
       if (level > LOUD) lastLoud = now;
       const quiet = lastLoud ? now - lastLoud > QUIET_MS : now - started > NO_SPEECH_MS;
       if (quiet || now - started > MAX_MS) stopRecording();
@@ -76,11 +77,12 @@ const voiceIO = (() => {
     speechSynthesis.cancel();
   }
 
-  function play(bytes, type = 'audio/wav') {
+  function play(bytes, type = 'audio/wav', rate = 1) {
     stopPlaying();
     return new Promise((resolve) => {
       const url = URL.createObjectURL(new Blob([bytes], { type }));
       const audio = new Audio(url);
+      audio.playbackRate = rate;
       const finish = () => {
         audio.pause();
         URL.revokeObjectURL(url);
@@ -95,11 +97,12 @@ const voiceIO = (() => {
   }
 
   // The voice built into the system.
-  function speakLocal(text) {
+  function speakLocal(text, rate = 1) {
     stopPlaying();
     return new Promise((resolve) => {
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.pitch = 1.4;
+      utterance.rate = rate;
       utterance.onend = resolve;
       utterance.onerror = resolve;
       speechSynthesis.speak(utterance);

@@ -175,7 +175,7 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #panel.customizing > :not(#lookform) { display: none; }
 
 /* Only the input, unless the API keys or Customize forms were opened from the menu. */
-#panel.compact:not(.keys):not(.customizing) > :not(#form) { display: none; }
+#panel.compact:not(.keys):not(.customizing):not(.settings) > :not(#form) { display: none; }
 
 /* ---- API keys ---- */
 
@@ -276,3 +276,52 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 @keyframes step { 50% { transform: translateY(-9px); } }
 @keyframes chew { from { transform: scaleY(0.35); } to { transform: scaleY(1.15); } }
 @keyframes drift { 50% { transform: translateY(-7px); } }
+
+/* ---- what the pet is doing with your voice ---- */
+
+#status { flex: none; display: flex; align-items: center; gap: 8px; max-width: 312px; margin-bottom: 6px; padding: 7px 14px; border-radius: 99px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); font-size: 12.5px; font-weight: 600; }
+#status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#status .bars { display: flex; align-items: center; gap: 2px; height: 16px; }
+#status i { width: 3px; height: 4px; border-radius: 2px; background: var(--accent); }
+#status.listening { background: rgb(150 35 70 / 0.85); }
+#status.listening i { background: #ffd0da; height: calc(4px + var(--level, 0) * 12px); transition: height 0.1s; }
+#status.listening i:nth-child(odd) { height: calc(4px + var(--level, 0) * 7px); }
+#status.writing i, #status.thinking i, #status.speaking i { animation: pulse 0.9s ease-in-out infinite; }
+#status i:nth-child(2) { animation-delay: 0.1s; }
+#status i:nth-child(3) { animation-delay: 0.2s; }
+#status i:nth-child(4) { animation-delay: 0.3s; }
+#status i:nth-child(5) { animation-delay: 0.4s; }
+#status.noticed { opacity: 0.75; }
+@keyframes pulse { 50% { height: 15px; } }
+.listening .body { transform: scale(1.04, 1.02) rotate(-5deg); animation: none; }
+
+/* ---- chat row buttons and the listening strip inside it ---- */
+
+#form button { border-radius: 50%; }
+#form button svg { width: 20px; height: 20px; }
+#mic .stop-icon, #mic.on .mic-icon { display: none; }
+#mic.on .stop-icon { display: block; fill: currentColor; }
+#mic.on { animation: ring 1.2s ease-out infinite; }
+@keyframes ring { from { box-shadow: 0 0 0 0 rgb(255 143 166 / 0.7); } to { box-shadow: 0 0 0 9px rgb(255 143 166 / 0); } }
+#form #status { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; margin: 0; padding: 0 14px; border-radius: 20px; box-shadow: none; background: var(--field); }
+#form #status.listening { background: rgb(190 45 85 / 0.55); }
+
+/* ---- icons only: no input box until the keyboard button is pressed ---- */
+
+#panel:not(.compact) #type { display: none; }
+
+#panel.compact:not(.keys):not(.customizing):not(.settings) { width: auto; min-width: 0; max-width: 312px; padding: 9px; border-radius: 99px; }
+#panel.compact.typing:not(.keys):not(.customizing):not(.settings), #panel.compact:not(.keys):not(.customizing):not(.settings):has(#status) { width: 312px; }
+#panel.compact:not(.typing) #input, #panel.compact:not(.typing) #form button[type="submit"] { display: none; }
+
+/* ---- settings ---- */
+
+#settingsform { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+#settingsform .head { display: flex; align-items: center; justify-content: space-between; }
+#settingsform .head strong { font-size: 15px; }
+#settingsform .head button { min-height: 30px; font-size: 12.5px; }
+#settingsform label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+#settingsform label.check { justify-content: flex-start; }
+#settingsform select { width: 160px; height: 32px; padding: 0 8px; border: none; border-radius: 10px; background: var(--field); color: inherit; font: inherit; }
+#settingsform input { accent-color: var(--accent); }
+#panel.settings > :not(#settingsform) { display: none; }
