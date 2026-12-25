@@ -961,11 +961,11 @@ function animate(now) {
 }
 // ---- drawing and hit testing ----
 
-// Up to sixty frames a second, but only thirty while asleep to spare the graphics card.
+// Thirty frames a second is enough standing still; sixty only while moving across the screen.
 let last = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (now - last < (creature.classList.contains('sleeping') ? 32 : 15) || !creature.classList.contains('three')) return;
+  if (now - last < (['walking', 'running', 'dragged'].some((name) => creature.classList.contains(name)) ? 15 : 32) || !creature.classList.contains('three')) return;
   last = now;
   animate(now);
   renderer.render(scene, camera);
