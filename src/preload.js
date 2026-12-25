@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CHANNELS = ['state', 'look', 'walk', 'react', 'alert', 'partial', 'open-chat', 'ask', 'listen', 'open-key', 'open-look', 'badge', 'usage'];
+const CHANNELS = ['state', 'look', 'walk', 'react', 'alert', 'partial', 'open-chat', 'ask', 'music', 'listen', 'open-key', 'open-look', 'badge', 'usage'];
 
 contextBridge.exposeInMainWorld('pet', {
   on(channel, handler) {
@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('pet', {
   ignoreMouse: (ignore) => ipcRenderer.send('ignore-mouse', ignore),
   chatOpen: (open) => ipcRenderer.send('chat-open', open),
   chat: (message) => ipcRenderer.invoke('chat', message),
+  musicList: () => ipcRenderer.invoke('music-list'),
+  musicTrack: (name) => ipcRenderer.invoke('music-track', name),
+  musicState: (playing) => ipcRenderer.send('music-state', playing),
   singVoice: (words) => ipcRenderer.invoke('sing-voice', words),
   speak: (text, trying) => ipcRenderer.invoke('speak', text, trying),
   warmVoice: () => ipcRenderer.send('warm-voice'),

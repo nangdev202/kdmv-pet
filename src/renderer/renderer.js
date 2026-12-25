@@ -94,6 +94,8 @@ function render() {
   if (landing) classes.push('landing');
   if (talkTimer || speaking) classes.push('talking');
   if (listening) classes.push('listening');
+  // Dancing along to music; the mouth is moved by the sound.
+  if (musicOn && !sleeping && !press?.dragging) classes.push('dancing', 'grooving', 'talking');
   // Fall back to the drawing if 3D could not start.
   if (threeD && window.pet3dReady) classes.push('three');
   creature.setAttribute('class', classes.join(' '));
@@ -145,6 +147,7 @@ function setChat(open) {
 
 function hush() {
   speechId++;
+  music.volume(1);
   speaking = false;
   voiceIO.stopPlaying();
   render();
@@ -155,6 +158,7 @@ async function speak(text, trying = false) {
   hush();
   const id = speechId;
   voicing = true;
+  music.volume(0.2); // quieter while the pet talks
   const result = await window.pet.speak(text, trying);
   voicing = false;
   if (id !== speechId) return;
@@ -165,6 +169,7 @@ async function speak(text, trying = false) {
   await (result.audio ? voiceIO.play(result.audio, result.type, result.rate) : voiceIO.speakLocal(result.local, result));
   if (id !== speechId) return;
   speaking = false;
+  music.volume(1);
   render();
 }
 
@@ -320,6 +325,7 @@ $('form').addEventListener('submit', (event) => {
 // Press once to talk; press again, or just stop talking, to send.
 async function listen() {
   stopSinging(); // talking to the pet ends the song
+  music.pause(); // and holds the music while you speak
   if (listening) return voiceIO.stopRecording();
   if (answering) return;
   hush();
@@ -353,6 +359,7 @@ async function listen() {
     writing = false;
     listening = false;
     $('mic').classList.remove('on');
+    music.resume();
     render();
   }
 }
@@ -411,7 +418,7 @@ async function onClip(wav) {
 }
 
 function updateWake() {
-  if (wakeWord && !document.hidden) voiceIO.startWake(onClip).catch((error) => say(`I can't use the microphone. ${error.message}`));
+  if (wakeWord && !musicOn && !document.hidden) voiceIO.startWake(onClip).catch((error) => say(`I can't use the microphone. ${error.message}`));
   else voiceIO.stopWake();
 }
 document.addEventListener('visibilitychange', updateWake);
@@ -587,6 +594,7 @@ function stopSinging() {
 let singVoice = true;
 async function sing(ids, waited = 0) {
   stopSinging();
+  music.stop();
   // Let a reply be spoken first. It takes a moment to make, and a voice that never
   // reports finishing must not keep the pet quiet for good.
   if ((speaking || answering || voicing) && waited < 60) {
@@ -738,6 +746,25 @@ navigator.getBattery?.().then((battery) => {
 });
 
 window.pet.on('open-chat', () => setChat(true));
+
+let musicOn = false;
+music.watch((title, index, count) => {
+  const playing = title !== null;
+  if (playing) say(`🎵 ${index + 1}/${count}  ${title}`, 8000);
+  if (playing === musicOn) return;
+  musicOn = playing;
+  showEffect(playing ? 'notes' : null, 24 * 3600000);
+  window.pet.musicState(playing);
+  updateWake(); // the microphone would only hear the song
+  render();
+}, () => {});
+window.pet.on('music', ({ action, index }) => {
+  if (action === 'stop') return music.stop();
+  if (action === 'next') return music.next();
+  stopSinging();
+  hush();
+  music.play(index);
+});
 window.pet.on('ask', (prompt) => send(prompt));
 
 // The system's English voices arrive a moment after the page does.

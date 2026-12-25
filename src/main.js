@@ -16,6 +16,7 @@ const scan = require('./scan');
 const { SKILLS, PET_SKILLS, FEELINGS } = require('./renderer/skills');
 const { SONGS, arrange } = require('./renderer/songs');
 const singing = require('./sing-voice');
+const music = require('./music');
 const { STYLES } = require('./renderer/styles');
 const khmer = require('./khmer');
 const { glide, fly, ACTIVITY } = require('./motion');
@@ -83,6 +84,7 @@ let data = {
   voiceStyle: 'normal',
   englishVoice: '', // a system voice by name; '' is the default
   hourlyChime: false,
+  musicFolder: '', // where the user's own songs are
   singVoice: true, // sing the words aloud, not only the tune
   singEvery: 0, // minutes between songs it sings by itself; 0 is never
   effect: 'sparkles',
@@ -130,6 +132,7 @@ let cpu = 0;
 let cpuSample = null;
 const monitor = createMonitor();
 let chatOpen = false;
+let playingMusic = false;
 let busy = false;
 
 // Window position is tracked here: reading it back from Windows drifts on scaled displays.
@@ -344,6 +347,11 @@ function showBrief() {
 const env = {
   perform(skill, song) {
     const mine = PET_SKILLS[data.kind];
+    if (skill === 'sing' && (song === 'folder' || song === 'stop')) {
+      if (song === 'folder' && !data.musicFolder) return 'Error: no song folder is chosen. Choose it in the menu under Music.';
+      setTimeout(() => playMusic(song === 'stop' ? 'stop' : 'play'), 1500);
+      return song === 'stop' ? 'Stopped the music.' : "Playing the user's songs.";
+    }
     if (skill === 'sing' && (song === 'christmas' || Object.hasOwn(SONGS, song))) {
       setTimeout(() => trick(`sing:${song}`, true), 1500);
       return `Singing: ${song}.`;
@@ -804,7 +812,7 @@ let skillAt = Date.now();
 let skillNext = 0;
 let songAt = Date.now();
 function autoSkill() {
-  const idle = !sleeping && !chatOpen && !busy && !drag && !focus && !flight && !data.quiet && win.isVisible();
+  const idle = !sleeping && !chatOpen && !busy && !drag && !focus && !flight && !data.quiet && !playingMusic && win.isVisible();
   if (data.singEvery && idle && Date.now() - songAt >= data.singEvery * 60000) {
     songAt = skillAt = Date.now(); // a skill would cut into the song
     return trick('sing', true);
@@ -1159,6 +1167,7 @@ function menu() {
       { label: sleeping ? 'Wake up' : 'Sleep', click: () => setSleeping(!sleeping) },
     ]),
     group('Feelings', Object.entries(FEELINGS).filter(([name]) => name !== 'sing').map(([name, [label]]) => ({ label, click: () => trick(name, true) }))),
+    group('Music (my songs)', musicMenu()),
     group('Sing', [
       { label: '🎅 All the Christmas songs', click: () => trick('sing:christmas', true) },
       // Christmas songs first, then the rest.
@@ -1240,6 +1249,38 @@ async function showMenu() {
 function modelFor(message) {
   if (!speech.hasKhmer(message) && data.replyIn !== 'km') return data.model;
   return models.find((m) => m.startsWith('gemma4') && !m.includes('cloud')) || data.model;
+}
+
+function playMusic(action, index = 0) {
+  if (action === 'play' && sleeping) setSleeping(false);
+  send('music', { action, index });
+}
+
+async function chooseMusicFolder() {
+  const picked = await dialog.showOpenDialog(win, { title: 'Choose your song folder', properties: ['openDirectory'] });
+  if (picked.canceled) return;
+  data.musicFolder = picked.filePaths[0];
+  save();
+  if ((await refreshSongs()).length) playMusic('play');
+  else announce('There are no songs in that folder.', true);
+}
+
+// The menu is built at once, so it shows the list as last read.
+let songNames = [];
+const refreshSongs = async () => { songNames = await music.list(data.musicFolder); return songNames; };
+
+function musicMenu() {
+  const names = songNames;
+  refreshSongs(); // picks up new files for next time
+  return [
+    { label: '▶️ Play all, one by one', enabled: names.length > 0, click: () => playMusic('play') },
+    { label: '⏭️ Next song', enabled: playingMusic, click: () => playMusic('next') },
+    { label: '⏹️ Stop music', enabled: playingMusic, click: () => playMusic('stop') },
+    { type: 'separator' },
+    ...names.slice(0, 40).map((name, i) => ({ label: music.title(name).slice(0, 60), click: () => playMusic('play', i) })),
+    ...(names.length ? [{ type: 'separator' }] : []),
+    { label: 'Choose song folder…', click: chooseMusicFolder },
+  ];
 }
 
 function wear(style) {
@@ -1334,6 +1375,9 @@ function brainMenu() {
 
 ipcMain.on('ready', sendState);
 ipcMain.on('menu', showMenu);
+ipcMain.handle('music-list', () => music.list(data.musicFolder));
+ipcMain.handle('music-track', (_event, name) => music.read(data.musicFolder, String(name)));
+ipcMain.on('music-state', (_event, playing) => { playingMusic = Boolean(playing); });
 ipcMain.on('customize', (_event, key, value) => {
   if (key === 'name') return void env.rename(value);
   if (!extras.customize(data, key, value)) return;
@@ -1717,6 +1761,7 @@ if (!app.requestSingleInstanceLock()) {
     setInterval(frame, FRAME_MS);
     setInterval(lookAtCursor, 100);
     if (data.singVoice) setTimeout(prepareSinging, 8000);
+    refreshSongs();
     setInterval(everySecond, 1000);
     setInterval(everyMinute, 60000);
     findBattery();

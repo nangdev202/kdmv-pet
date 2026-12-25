@@ -116,7 +116,7 @@ const definitions = [
   {
     name: 'do_skill',
     description: 'Perform one of your own pet skills when the user asks, such as fly, run, swim, roll or dance, or show a feeling such as laughing, crying, singing a song (sing), angry or hug.',
-    parameters: { type: 'object', properties: { skill: { type: 'string', enum: [...new Set([...Object.keys(SKILLS), ...Object.keys(FEELINGS)])] }, song: { type: 'string', enum: ['christmas', ...Object.keys(SONGS)], description: 'Which song, when the skill is sing. christmas means all the Christmas songs. Songs whose names start with km are sung in Khmer.' } }, required: ['skill'] },
+    parameters: { type: 'object', properties: { skill: { type: 'string', enum: [...new Set([...Object.keys(SKILLS), ...Object.keys(FEELINGS)])] }, song: { type: 'string', enum: ['christmas', 'folder', 'stop', ...Object.keys(SONGS)], description: 'Which song, when the skill is sing. christmas means all the Christmas songs. Songs whose names start with km are sung in Khmer. folder plays the music files of the user; stop stops the music.' } }, required: ['skill'] },
   },
   {
     name: 'scan_mac',

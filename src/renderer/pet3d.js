@@ -800,7 +800,8 @@ function animate(now) {
   const eye = has('dizzy') ? 'dizzy' : has('wink') ? 'wink' : has('love') ? 'hearts'
     : has('happy', 'eating', 'dancing', 'jumping', 'spinning', 'proud', 'laughing', 'celebrating', 'fly', 'swim', 'hop', 'roll', 'flip', 'sing', 'magic', 'splash', 'kiss', 'guitar', 'rainbow', 'snack', 'skate', 'photo', 'giggle', 'hug', 'whistle') ? 'joy'
       : asleep || has('yawning', 'crying', 'stretching', 'shy', 'yoga', 'sneeze') ? 'closed' : 'open';
-  const mouth = has('yawning') ? 'yawn'
+  const mouth = has('grooving') ? 'grin'
+    : has('yawning') ? 'yawn'
     : has('talking', 'happy', 'love', 'excited', 'dancing', 'jumping', 'spinning', 'laughing', 'celebrating', 'fly', 'swim', 'roll', 'flip', 'magic', 'splash', 'guitar', 'rainbow', 'skate', 'photo', 'balloon', 'giggle', 'hug') ? 'grin'
       : has('sad', 'hungry', 'angry', 'crying', 'confused', 'bored') ? 'frown'
         : has('surprised', 'curious', 'eating', 'dizzy', 'running', 'scared', 'sing', 'roar', 'fire', 'kiss', 'sneeze', 'bubbles', 'exercise', 'snack', 'whistle', 'hiccup') || dragged || asleep ? 'o' : 'smile';
@@ -825,7 +826,8 @@ function animate(now) {
   for (const cheek of cheeks) cheek.scale.setScalar(has('shy', 'love') ? 1.45 : 1);
 
   const chew = has('talking') ? 0.35 + 0.75 * Math.abs(wave(t, 0.5)) : has('eating') ? 0.35 + 0.7 * Math.abs(wave(t, 0.4)) : 1;
-  grinMouth.scale.y = chew;
+  // With music playing the mouth opens as far as the song is loud.
+  grinMouth.scale.y = has('grooving') ? 0.15 + 1.25 * (window.petMouth || 0) : chew;
   oMouth.scale.y = chew;
   yawnMouth.scale.setScalar(0.3 + pulse(age, 2.4) * 0.9);
 

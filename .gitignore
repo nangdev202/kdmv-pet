@@ -3,3 +3,5 @@ dist/
 .venv-voice/
 voice/samples/
 voice/mochi_voice.wav
+# the user's own music
+song/
