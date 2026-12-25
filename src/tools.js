@@ -2,6 +2,8 @@
 // this list: there is deliberately no "run any command" tool.
 
 const os = require('node:os');
+const { SKILLS } = require('./renderer/skills');
+const { usedMemory } = require('./usage');
 
 // name -> [program, ...args] or a Windows URI
 const macApp = (name) => ['open', '-a', name];
@@ -111,6 +113,21 @@ const definitions = [
     parameters: { type: 'object', properties: {} },
   },
   {
+    name: 'do_skill',
+    description: 'Perform one of your own pet skills when the user asks, such as fly, run, swim, roll, sing or dance.',
+    parameters: { type: 'object', properties: { skill: { type: 'string', enum: Object.keys(SKILLS) } }, required: ['skill'] },
+  },
+  {
+    name: 'scan_mac',
+    description: 'Find which apps use the most memory and CPU on this computer.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'free_memory',
+    description: 'Free memory or clean up: unloads the AI model of the pet. It does not close other apps or delete files.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
     name: 'system_info',
     description: 'Get memory use, CPU model and uptime of this PC.',
     parameters: { type: 'object', properties: {} },
@@ -126,10 +143,11 @@ function safeUrl(value) {
   }
 }
 
-function systemInfo() {
+async function systemInfo() {
+  const used = await usedMemory();
   const gb = (bytes) => (bytes / 1024 ** 3).toFixed(1);
   return `CPU: ${os.cpus()[0].model.trim()} (${os.cpus().length} threads). ` +
-    `Memory: ${gb(os.totalmem() - os.freemem())} of ${gb(os.totalmem())} GB in use. ` +
+    `Memory: ${gb(used)} of ${gb(os.totalmem())} GB in use. ` +
     `PC has been on for ${(os.uptime() / 3600).toFixed(1)} hours.`;
 }
 
@@ -175,6 +193,13 @@ async function run(name, args, env) {
     return gone ? `Forgot: ${gone}` : 'Error: I have no saved fact like that.';
   }
   if (name === 'pc_status') return env.status();
+  if (name === 'scan_mac') return env.scan();
+  if (name === 'do_skill') return env.perform(String(args.skill));
+  if (name === 'free_memory') {
+    // Unloading now would only reload the model for the reply, so do it just after.
+    setTimeout(() => env.freeMemory(), 15000);
+    return 'The AI model will be unloaded in a few seconds. Other apps and files are not touched.';
+  }
   if (name === 'open_favorite') {
     return env.openFavorite(args.name);
   }

@@ -12,6 +12,8 @@ const voxcpm = require('./voxcpm');
 const { createMonitor } = require('./alerts');
 const extras = require('./extras');
 const usage = require('./usage');
+const scan = require('./scan');
+const { SKILLS, PET_SKILLS } = require('./renderer/skills');
 const khmer = require('./khmer');
 const { glide, fly, ACTIVITY } = require('./motion');
 
@@ -64,6 +66,8 @@ let data = {
   apiKeys: {},
   pcAlerts: true,
   mealReminders: true,
+  skillEvery: 1, // minutes between skills shown on its own; 0 is off
+  autoScan: true, // watch for heavy apps, and free the pet's own memory when the Mac is full
   speakReplies: true,
   engine: 'standard', // or 'voxcpm' for the local VoxCPM2 voice
   language: 'km-KH', // what you speak into the microphone
@@ -83,6 +87,8 @@ const SETTINGS = {
   speakReplies: [true, false],
   wakeWord: [true, false],
   mealReminders: [true, false],
+  autoScan: [true, false],
+  skillEvery: [0, 1, 5, 10],
   fullChat: [true, false],
 };
 let history = [];
@@ -310,6 +316,14 @@ function showBrief() {
 }
 
 const env = {
+  perform(skill) {
+    const mine = PET_SKILLS[data.kind];
+    if (!mine.includes(skill)) return `Error: a ${data.kind} cannot do that. Your skills: ${mine.join(', ')}.`;
+    setTimeout(() => trick(skill), 1500); // after the reply, so the face does not cover it
+    return `Doing it: ${skill}.`;
+  },
+  scan: () => scanNow(),
+  freeMemory: () => freeMemory(),
   async status() {
     const power = hasBattery && battery ? `Battery ${battery.level}%, ${battery.charging ? 'charging' : 'not charging'}.` : 'No battery reading.';
     const used = await usage.usedMemory();
@@ -631,6 +645,16 @@ function frame() {
   const now = performance.now();
   const dt = Math.min(0.05, (now - lastFrame) / 1000);
   lastFrame = now;
+  if (drag) flight = null;
+  if (flight) {
+    const k = Math.min(1, (now - flight.start) / flight.length);
+    const area = floorArea();
+    pos.x = flight.from + (flight.to - flight.from) * (1 - Math.cos(Math.PI * k)) / 2;
+    pos.y = area.y + area.height - HEIGHT - flight.high * Math.sin(Math.PI * k) ** 0.7 * (k < 1 ? 1 : 0);
+    place();
+    if (k === 1) flight = null;
+    return;
+  }
   if (drag) {
     speed = 0;
     const cursor = screen.getCursorScreenPoint();
@@ -716,17 +740,45 @@ function startMoving(run) {
   send('walk', Math.sign(walkTarget - pos.x) * (run ? 2 : 1));
 }
 
-function trick(name) {
+function trick(name, free = false) {
   if (sleeping) setSleeping(false);
   // Active tricks take energy. Playing ball has already paid for itself.
-  if (['running', 'dancing', 'jumping', 'spinning'].includes(name)) {
+  if (!free && Object.hasOwn(SKILLS, name) && name !== 'ball') {
     if (refuses('trick')) return;
     data.stats = brain.act(data.stats, 'trick');
     sendState();
     save();
   }
-  if (name === 'running') startMoving(true);
-  else send('react', name);
+  if (name === 'running') return startMoving(true);
+  if (name === 'fly') takeOff();
+  if (name === 'swim' || name === 'hop' || name === 'skate') startMoving(false);
+  send('react', name);
+}
+
+// Shows its skills one after another, in order, while nothing else is going on.
+let skillAt = Date.now();
+let skillNext = 0;
+function autoSkill() {
+  const idle = !sleeping && !chatOpen && !busy && !drag && !focus && !flight && !data.quiet && win.isVisible();
+  if (!data.skillEvery || !idle || Date.now() - skillAt < data.skillEvery * 60000) return;
+  skillAt = Date.now();
+  const skills = PET_SKILLS[data.kind];
+  trick(skills[skillNext++ % skills.length], true); // costs no energy
+}
+
+// Flies in an arc across the screen and lands again.
+let flight = null;
+function takeOff() {
+  const area = floorArea();
+  const min = area.x - 80 * data.size;
+  const max = area.x + area.width - WIDTH + 80 * data.size;
+  const floor = area.y + area.height - HEIGHT;
+  // Head towards the side with more room.
+  const to = Math.max(min, Math.min(max, pos.x + (pos.x > (min + max) / 2 ? -1 : 1) * 500));
+  walkTarget = null;
+  speed = 0;
+  velocity = { x: 0, y: 0 };
+  flight = { start: performance.now(), length: SKILLS.fly[1], from: pos.x, to, high: Math.min(320, floor - area.y) };
 }
 
 function lookAtCursor() {
@@ -757,7 +809,10 @@ function cpuPercent() {
   return cpu;
 }
 
-const memoryUsed = () => 1 - os.freemem() / os.totalmem();
+// Share of memory in use, 0-1. Refreshed with each check, because macOS takes a command to ask.
+let memoryShare = 0;
+const memoryUsed = () => memoryShare;
+const readMemory = () => usage.usedMemory().then((used) => { memoryShare = used / os.totalmem(); });
 
 function badgeText() {
   const parts = [];
@@ -805,8 +860,9 @@ function startFocus(kind, minutes) {
   announce(kind === 'focus' ? `🍅 Focus time: ${minutes} minutes. I'll stay quiet.` : `☕ Break time: ${minutes} minutes.`);
 }
 
-function checkPc() {
+async function checkPc() {
   cpuPercent();
+  await readMemory();
   const events = monitor({
     idleSeconds: powerMonitor.getSystemIdleTime(),
     hour: new Date().getHours(),
@@ -830,13 +886,55 @@ function checkPc() {
       announce('👋 Welcome back!');
     } else if (event.type === 'say') {
       announce(event.text, event.notify, '', event.action);
+      // Memory is full: give back our own share, if nobody is chatting with us.
+      if (data.autoScan && event.text.startsWith('🐘') && !chatOpen && !busy) freeMemory().then((done) => announce(done));
     }
   }
+}
+
+// ---- scan and free memory ----
+
+// Unloads the pet's own AI model, and the speech engine unless it is waiting for the wake words.
+// Both load again by themselves when next needed. Other apps and files are never touched.
+async function freeMemory() {
+  let freed = 0;
+  try {
+    const running = await (await fetch('http://127.0.0.1:11434/api/ps', { signal: AbortSignal.timeout(2000) })).json();
+    for (const model of running.models || []) {
+      await ai.unload(model.name);
+      freed += model.size;
+    }
+  } catch (error) {
+    console.warn(error.message);
+  }
+  if (!data.wakeWord) localVoice.stop();
+  return freed ? `🧹 I freed ${(freed / 1024 ** 3).toFixed(1)} GB by putting my AI model away.` : '🧹 My AI model was not in memory, so there was little to free.';
+}
+
+async function scanNow() {
+  if (process.platform !== 'darwin') return 'Scanning works on a Mac only.';
+  const used = await usage.usedMemory();
+  return `🔍 Memory ${Math.round((used / os.totalmem()) * 100)}% used.\n${scan.describe(await scan.processes())}`;
+}
+
+// Every few minutes: mention an app that has been working hard the whole time.
+let lastScan = [];
+const busyTold = new Map();
+async function autoScan() {
+  if (process.platform !== 'darwin' || !data.autoScan || data.quiet || focus) return;
+  const apps = await scan.processes();
+  const own = /KdmvPets|Electron|ollama|Python/i;
+  const busy = scan.stillBusy(lastScan, apps).find((a) => !own.test(a.name) && Date.now() - (busyTold.get(a.name) || 0) > 3600000);
+  lastScan = apps;
+  if (!busy) return;
+  busyTold.set(busy.name, Date.now());
+  announce(`🔥 ${busy.name} has been using a lot of CPU. Close it if you are not using it.`);
 }
 
 // ---- time ----
 
 function everySecond() {
+  autoSkill();
   runPower();
   updateWeather();
   if (focus && Date.now() >= focus.until) {
@@ -974,6 +1072,8 @@ function menu() {
   return Menu.buildFromTemplate([
     { label: `Chat with ${data.petName}`, accelerator: CHAT_SHORTCUT, click: openChat },
     { label: 'Lunch and dinner reminders', type: 'checkbox', checked: data.mealReminders, click: (item) => { data.mealReminders = item.checked; save(); } },
+    { label: 'Scan my Mac now', click: () => scanNow().then((found) => announce(found, true)) },
+    { label: 'Free memory used by AI', click: () => freeMemory().then((done) => announce(done, true)) },
     { label: 'Show all chat options', type: 'checkbox', checked: data.fullChat, click: (item) => { data.fullChat = item.checked; save(); sendState(); } },
     ...pick('Alert me in'),
     { type: 'separator' },
@@ -984,6 +1084,15 @@ function menu() {
           .map(([name, label]) => ({ label, click: () => { food = name; care('feed'); } })),
       },
       { label: 'Play ball', click: () => { if (care('play')) trick('ball'); } },
+      {
+        label: 'Skills',
+        submenu: PET_SKILLS[data.kind].map((name) => ({ label: SKILLS[name][0], click: () => trick(name) })),
+      },
+      {
+        label: 'Use skills by itself',
+        submenu: Object.entries({ 0: 'Off', 1: 'Every minute', 5: 'Every 5 minutes', 10: 'Every 10 minutes' })
+          .map(([every, label]) => ({ label, type: 'radio', checked: data.skillEvery === Number(every), click: () => { data.skillEvery = Number(every); save(); sendState(); } })),
+      },
       {
         label: 'Do a trick',
         submenu: Object.entries({ running: 'Run', dancing: 'Dance', jumping: 'Jump', spinning: 'Spin', wink: 'Wink and wave', stretching: 'Stretch', yawning: 'Yawn', butterfly: 'Call a butterfly', shy: 'Be shy', crying: 'Cry', dizzy: 'Get dizzy', proud: 'Be proud', laughing: 'Laugh', scared: 'Get scared', confused: 'Be confused', bored: 'Be bored', celebrating: 'Celebrate' })
@@ -1386,7 +1495,7 @@ ipcMain.handle('save-key', async (_event, service, value) => {
     save();
     return 'Key removed.';
   }
-  if (!safeStorage.isEncryptionAvailable()) return 'Windows cannot encrypt the key, so I did not save it.';
+  if (!safeStorage.isEncryptionAvailable()) return 'This computer cannot encrypt the key, so I did not save it.';
   try {
     cloudLists[service] = await ai.listCloudModels(service, key);
   } catch (error) {
@@ -1481,6 +1590,7 @@ if (!app.requestSingleInstanceLock()) {
     findBattery();
     cpuPercent();
     setInterval(checkPc, 5000);
+    setInterval(autoScan, 5 * 60000);
   });
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();

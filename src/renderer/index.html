@@ -66,9 +66,13 @@
         <label>Voice speed
           <select data-setting="voiceRate"><option value="0.85">Slow</option><option value="1">Normal</option><option value="1.2">Fast</option></select>
         </label>
+        <label>Use skills by itself
+          <select data-setting="skillEvery"><option value="0">Off</option><option value="1">Every minute</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option></select>
+        </label>
         <label class="check"><input type="checkbox" data-setting="speakReplies">Read replies aloud</label>
         <label class="check"><input type="checkbox" data-setting="wakeWord">Listen for “Hey” + name (mic stays on)</label>
         <label class="check"><input type="checkbox" data-setting="mealReminders">Lunch and dinner reminders</label>
+        <label class="check"><input type="checkbox" data-setting="autoScan">Watch heavy apps and free AI memory</label>
         <label class="check"><input type="checkbox" data-setting="fullChat">Show all chat options</label>
       </form>
       <form id="lookform" hidden>
@@ -173,6 +177,7 @@
   </div>
   <script src="audio.js"></script>
   <script src="pets.js"></script>
+  <script src="skills.js"></script>
   <script src="sfx.js"></script>
   <script src="renderer.js"></script>
   <script type="module" src="pet3d.js"></script>

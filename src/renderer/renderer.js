@@ -44,6 +44,8 @@ const FLAT = {
   excited: 'happy', dancing: 'happy', jumping: 'happy', spinning: 'happy', wink: 'happy', stretching: 'happy',
   yawning: 'sleepy', crying: 'sad', dizzy: 'surprised', shy: 'love', curious: 'surprised', butterfly: 'happy', ball: 'happy',
   proud: 'happy', laughing: 'happy', celebrating: 'happy', scared: 'surprised', confused: 'surprised', bored: 'sleepy',
+  fly: 'happy', swim: 'happy', hop: 'happy', roll: 'happy', flip: 'happy', sing: 'happy', magic: 'happy', splash: 'happy',
+  roar: 'angry', fire: 'angry', dig: 'happy', hide: 'sleepy',
 };
 let press = null; // pointer is down on the pet
 let landing = false;
@@ -72,11 +74,13 @@ function showStatus() {
     else $('stack').insertBefore($('status'), panel);
   }
   input.hidden = inRow;
-  const talking = listening ? 'Stop listening' : 'Talk (Ctrl+Alt+V)';
+  const talking = listening ? 'Stop listening' : `Talk (${navigator.platform.startsWith('Mac') ? '⌘⌥V' : 'Ctrl+Alt+V'})`;
   $('mic').title = talking;
   $('mic').setAttribute('aria-label', talking);
   $('status-text').textContent = text;
 }
+
+for (const name of Object.keys(SKILLS)) if (name !== 'running') FLAT[name] ??= 'happy';
 
 function render() {
   showStatus();
@@ -343,7 +347,7 @@ $('settingsform').addEventListener('submit', (event) => event.preventDefault());
 for (const field of document.querySelectorAll('[data-setting]')) {
   field.addEventListener('change', () => {
     const value = field.type === 'checkbox' ? field.checked
-      : field.dataset.setting === 'voiceRate' ? Number(field.value) : field.value;
+      : ['voiceRate', 'skillEvery'].includes(field.dataset.setting) ? Number(field.value) : field.value;
     window.pet.setSetting(field.dataset.setting, value);
   });
 }
@@ -507,6 +511,8 @@ window.pet.on('look', ({ x, y }) => {
 });
 
 const TRICKS = {
+  // Skills take their length from the shared list.
+  ...Object.fromEntries(Object.entries(SKILLS).filter(([, [, ms]]) => ms).map(([name, [, ms]]) => [name, ms])),
   dancing: 6000, jumping: 3300, spinning: 1400, wink: 2000, yawning: 2500, stretching: 2200,
   curious: 3000, butterfly: 7000, ball: 6000, excited: 3000, crying: 4000, dizzy: 3500, shy: 3000,
   proud: 3000, laughing: 3000, scared: 2500, confused: 3000, bored: 4000, celebrating: 4000,
@@ -532,7 +538,9 @@ function fidget() {
     : mood === 'sad' || mood === 'hungry' ? ['curious', 'crying', 'confused']
       : ['wink', 'wink', 'curious', 'curious', 'curious', 'stretching', 'stretching', 'yawning', 'jumping', 'excited', 'dancing', 'spinning', 'butterfly', 'ball', 'proud', 'laughing', 'bored'];
   const fresh = choices.filter((c) => c !== lastPick);
-  const pool = fresh.length ? fresh : choices;
+  // Now and then it shows off one of its own skills, but never one that travels far.
+  const own = (PET_SKILLS[creature.dataset.kind] || []).filter((name) => !['running', 'fly', 'swim', 'hop'].includes(name));
+  const pool = mood === 'sleepy' || !own.length || Math.random() < 0.6 ? (fresh.length ? fresh : choices) : own;
   const pick = pool[Math.floor(Math.random() * pool.length)];
   lastPick = pick;
   react(pick, TRICKS[pick]);

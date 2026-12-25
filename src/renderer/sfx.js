@@ -67,6 +67,17 @@ const sfx = (() => {
     }
   }
 
+  // New skills borrow the closest existing sound.
+  Object.assign(SOUNDS, {
+    fly: SOUNDS.butterfly, swim: SOUNDS.water, splash: SOUNDS.water, hop: SOUNDS.jumping, roll: SOUNDS.spinning,
+    flip: SOUNDS.spinning, sing: SOUNDS.dancing, magic: SOUNDS.butterfly, dig: SOUNDS.eat, hide: SOUNDS.shy,
+    roar: [[0, 0.7, 180, 70, 'sawtooth', 0.16, 24]], fire: [[0, 1, 140, 420, 'sawtooth', 0.12, 30]],
+    kiss: SOUNDS.pet, sneeze: [[0, 0.3, 300, 700, 'triangle', 0.12], [0.35, 0.18, 900, 150, 'square', 0.09]],
+    balloon: SOUNDS.stretching, skate: SOUNDS.spinning, read: SOUNDS.curious, guitar: SOUNDS.dancing,
+    rainbow: SOUNDS.butterfly, snack: SOUNDS.eat, exercise: SOUNDS.jumping, bubbles: SOUNDS.water,
+    photo: [[0, 0.05, 1800, 900, 'square', 0.1], [0.08, 0.05, 1200, 600, 'square', 0.1]], yoga: SOUNDS.open,
+  });
+
   let shared;
   let enabled = true;
   const last = {};

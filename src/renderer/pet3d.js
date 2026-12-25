@@ -660,6 +660,28 @@ const extras = {
   confused: [sprite('?', 0.6, '#5b6bd8')],
   bored: [sprite('…', 0.6, '#5b6bd8')],
   celebrating: [sprite('🎉', 0.5), sprite('🎊', 0.45)],
+  fly: [sprite('☁️', 0.45), sprite('☁️', 0.35)],
+  swim: [sprite('🌊', 0.55), sprite('🌊', 0.55)],
+  splash: [0, 1, 2].map(() => sprite('💦', 0.4)),
+  sing: [sprite('🎤', 0.45), sprite('♪', 0.42, '#7b5cd6'), sprite('♫', 0.46, '#e0608a')],
+  roar: [sprite('📢', 0.45)],
+  dig: [0, 1, 2].map(() => sprite('🟤', 0.2)),
+  hide: [sprite('🍃', 0.55), sprite('🍃', 0.5)],
+  magic: [0, 1, 2].map(() => sprite('✨', 0.4)),
+  fire: [0, 1, 2].map(() => sprite('🔥', 0.5)),
+  // One or three little pictures for each of the everyday skills.
+  kiss: [0, 1, 2].map(() => sprite('💋', 0.34)),
+  sneeze: [sprite('💨', 0.6)],
+  balloon: [sprite('🎈', 0.75)],
+  skate: [sprite('🛹', 0.8)],
+  read: [sprite('📖', 0.7)],
+  guitar: [sprite('🎸', 0.75)],
+  rainbow: [sprite('🌈', 0.95)],
+  snack: [sprite('🍪', 0.5)],
+  exercise: [sprite('🏋️', 0.55)],
+  bubbles: [0, 1, 2].map(() => sprite('🫧', 0.4)),
+  photo: [sprite('📸', 0.55)],
+  yoga: [sprite('🪷', 0.6)],
   dust: [0, 1, 2].map(() => sprite('●', 0.3, '#e8e6df', '#b9b6ac')),
   bubble: [sprite('○', 0.5, '#8fc2f5', '#ffffff')],
   sparkle: [sprite('✦', 0.32, '#ffd25a', '#c9861a'), sprite('✦', 0.24, '#ffd25a', '#c9861a')],
@@ -731,12 +753,12 @@ function animate(now) {
 
   // ---- face ----
   const eye = has('dizzy') ? 'dizzy' : has('wink') ? 'wink' : has('love') ? 'hearts'
-    : has('happy', 'eating', 'dancing', 'jumping', 'spinning', 'proud', 'laughing', 'celebrating') ? 'joy'
-      : asleep || has('yawning', 'crying', 'stretching', 'shy') ? 'closed' : 'open';
+    : has('happy', 'eating', 'dancing', 'jumping', 'spinning', 'proud', 'laughing', 'celebrating', 'fly', 'swim', 'hop', 'roll', 'flip', 'sing', 'magic', 'splash', 'kiss', 'guitar', 'rainbow', 'snack', 'skate', 'photo') ? 'joy'
+      : asleep || has('yawning', 'crying', 'stretching', 'shy', 'yoga', 'sneeze') ? 'closed' : 'open';
   const mouth = has('yawning') ? 'yawn'
-    : has('talking', 'happy', 'love', 'excited', 'dancing', 'jumping', 'spinning', 'laughing', 'celebrating') ? 'grin'
+    : has('talking', 'happy', 'love', 'excited', 'dancing', 'jumping', 'spinning', 'laughing', 'celebrating', 'fly', 'swim', 'roll', 'flip', 'magic', 'splash', 'guitar', 'rainbow', 'skate', 'photo', 'balloon') ? 'grin'
       : has('sad', 'hungry', 'angry', 'crying', 'confused', 'bored') ? 'frown'
-        : has('surprised', 'curious', 'eating', 'dizzy', 'running', 'scared') || dragged || asleep ? 'o' : 'smile';
+        : has('surprised', 'curious', 'eating', 'dizzy', 'running', 'scared', 'sing', 'roar', 'fire', 'kiss', 'sneeze', 'bubbles', 'exercise', 'snack') || dragged || asleep ? 'o' : 'smile';
   if (eye !== shownEye) {
     shownEye = eye;
     eyeSince = t;
@@ -748,7 +770,7 @@ function animate(now) {
     group.position.y = EYE_Y * (1 - settling);
   }
   for (const [name, group] of Object.entries(mouths)) group.visible = name === mouth;
-  brows.visible = has('angry');
+  brows.visible = has('angry', 'roar', 'fire');
 
   // How far the eyes are open: wide, normal, half shut or mid blink.
   const wide = has('surprised', 'excited', 'curious', 'scared', 'listening') ? 1.22 : 1;
@@ -849,12 +871,89 @@ function animate(now) {
     sy = 1 - 0.25 * k;
   }
 
+  if (has('fly')) lift = 0.18 + wave(t, 0.9) * 0.05;
+  if (has('swim')) {
+    tilt = wave(t, 1.2) * 0.22;
+    lift = 0.08 + wave(t, 0.6) * 0.04;
+  }
+  if (has('hop')) {
+    lift = Math.abs(wave(t, 1)) * 0.24;
+    sy = 1 + (lift - 0.12) * 0.35;
+    sx = 2 - sy;
+  }
+  if (has('sing')) {
+    tilt = wave(t, 1.4) * 0.12;
+    sy += 0.03 + wave(t, 0.5) * 0.03;
+  }
+  if (has('roar', 'fire')) {
+    x = wave(t, 0.11) * 0.03;
+    sx = 1.08;
+    sy = 1.07;
+  }
+  if (has('dig')) {
+    sy = 0.85 + wave(t, 0.3) * 0.07;
+    sx = 2 - sy;
+  }
+  if (has('hide')) {
+    sy = 0.45 + (age > 2.4 ? (age - 2.4) * 0.5 : 0); // peeks back up at the end
+    sx = 1.14;
+  }
+  if (has('magic')) lift = 0.12 + wave(t, 2) * 0.05;
+  if (has('splash')) lift = Math.abs(wave(t, 0.9)) * 0.14;
+
+  if (has('kiss')) tilt = -0.12;
+  if (has('sneeze')) {
+    // Draws back, then bursts forward.
+    const burst = age > 0.8;
+    sy = burst ? 0.85 : 1 + Math.min(age, 0.8) * 0.15;
+    sx = 2 - sy;
+    x = burst ? wave(t, 0.1) * 0.05 * Math.max(0, 1.6 - age) : 0;
+  }
+  if (has('balloon')) {
+    lift = 0.2 + wave(t, 2.4) * 0.05;
+    tilt = wave(t, 3) * 0.1;
+  }
+  if (has('skate')) {
+    lift = 0.12;
+    tilt = -direction * 0.1 + wave(t, 0.8) * 0.06;
+  }
+  if (has('read')) sy -= 0.04;
+  if (has('guitar')) {
+    tilt = wave(t, 0.8) * 0.12;
+    lift = Math.abs(wave(t, 0.8)) * 0.06;
+  }
+  if (has('exercise')) {
+    sy = 1 - Math.abs(wave(t, 0.9)) * 0.22;
+    sx = 2 - sy;
+  }
+  if (has('yoga')) {
+    sy += 0.08 + wave(t, 3) * 0.03;
+    tilt = wave(t, 6) * 0.2;
+  }
+
   // Glide towards the new pose instead of jumping to it.
   for (const [key, goal] of Object.entries({ x, lift, tilt, sx, sy })) pose[key] = ease(pose[key], goal, 16, dt);
   pet.position.set(pose.x, pose.lift, 0);
   pet.rotation.z = pose.tilt;
   const [girth, tall] = BUILDS[creature.dataset.build] || BUILDS.normal;
   body.scale.set(pose.sx * girth, pose.sy * tall, pose.sx * girth);
+  // Rolls and flips turn about the middle of the body, and shrink a little to stay in the picture.
+  pet.rotation.x = 0;
+  pet.scale.setScalar(1);
+  if (has('roll', 'flip')) {
+    const turned = Math.PI * 2 * THREE.MathUtils.smoothstep(Math.min(1, age / (has('flip') ? 1.3 : 2)), 0, 1);
+    const small = 1 - 0.32 * Math.sin(turned / 2);
+    const reach = 0.8 * small; // from the feet to the middle
+    const rise = 0.8 - reach * Math.cos(turned);
+    pet.scale.setScalar(small);
+    if (has('roll')) {
+      pet.rotation.z = turned;
+      pet.position.set(reach * Math.sin(turned), rise, 0);
+    } else {
+      pet.rotation.x = -turned;
+      pet.position.set(0, rise, reach * Math.sin(turned));
+    }
+  }
 
   // Turn towards the cursor or the way it is going; spin and look around.
   let look = window.petLook || { x: 0, y: 0 };
@@ -903,6 +1002,15 @@ function animate(now) {
     const side = i ? 1 : -1;
     let out = 0.32 + wave(t, 2.8) * 0.05;
     let swing = 0;
+    if (has('balloon', 'photo') && i) out = 2.2;
+    if (has('exercise')) out = 1 + Math.abs(wave(t, 0.9)) * 1.6;
+    if (has('yoga')) out = 2.6;
+    if (has('guitar', 'read', 'snack')) swing = -0.9 + (has('guitar') && i ? wave(t, 0.3) * 0.3 : 0);
+    if (has('fly')) out = 1.6 + wave(t, 0.3) * 0.9;
+    if (has('swim')) out = 1.2 + wave(t + i * 0.45, 0.9);
+    if (has('magic', 'sing')) out = 1.4 + wave(t + i * 0.3, 1) * 0.3;
+    if (has('roar', 'fire', 'splash')) out = 1.7 + wave(t + i * 0.2, 0.3) * 0.3;
+    if (has('dig')) out = 0.6 + wave(t + i * 0.15, 0.3) * 0.5;
     if (has('happy', 'love', 'surprised', 'jumping', 'celebrating')) out = 1.9 + wave(t + i * 0.3, 0.6) * 0.3;
     if (has('excited')) out = 1.8 + wave(t + i * 0.15, 0.3) * 0.6;
     if (has('dancing')) out = 1.2 + side * wave(t, 1) * 1.1;
@@ -978,6 +1086,53 @@ function animate(now) {
     show(extras[name], has(name), (s) => s.position.set(1.05, 1.65 + wave(t, 1.2) * 0.08, 0.5));
   }
   show(extras.celebrating, has('celebrating'), (s, i) => s.position.set(i ? 1.15 : -1.15, 1.5 + wave(t + i * 0.4, 0.8) * 0.15, 0.4));
+  const around = (name, place) => show(extras[name], has(name), place);
+  // Where each one sits, and how it moves.
+  const held = { read: [0, 0.42], guitar: [-0.15, 0.45], snack: [0.25, 0.6], skate: [0, 0.22], balloon: [1.1, 1.75], rainbow: [0, 1.78], exercise: [1.15, 1.6], photo: [1.2, 0.9], yoga: [0, 0.15] };
+  for (const [name, [px, py]] of Object.entries(held)) {
+    around(name, (s) => s.position.set(px, py + wave(t, 1.6) * 0.05, name === 'rainbow' ? -0.6 : 1.55));
+  }
+  around('sneeze', (s) => {
+    s.visible = age > 0.8;
+    s.position.set(0.5 + (age - 0.8) * 0.8, 0.6, 1.5);
+  });
+  around('kiss', (s, i) => {
+    const k = (t * 0.7 + i / 3) % 1;
+    s.position.set(0.2 + k * 1.1, 0.65 + k * 0.9, 1.4);
+    s.scale.setScalar(0.2 + k * 0.25);
+  });
+  around('bubbles', (s, i) => {
+    const k = (t * 0.5 + i / 3) % 1;
+    s.position.set(0.3 + k * 0.9 + wave(t + i, 1.3) * 0.15, 0.6 + k * 1.3, 1.4);
+  });
+  around('fly', (s, i) => s.position.set((i ? 1 : -1) * (1.1 + wave(t, 2) * 0.15), 0.25 + i * 0.3, 0.4));
+  around('swim', (s, i) => s.position.set((i ? 1 : -1) * 0.75 + wave(t, 1.2) * 0.2, 0.35, 1.5));
+  around('splash', (s, i) => {
+    const k = (t * 1.6 + i / 3) % 1;
+    s.position.set((i - 1) * (0.5 + k * 0.8), 0.3 + pulse(k, 1) * 1.2, 1.2);
+  });
+  around('sing', (s, i) => {
+    const k = (t * 0.6 + i * 0.5) % 1;
+    s.position.set(i ? (i === 1 ? -1 : 1) * (0.9 + k * 0.3) : 0.75, i ? 1 + k * 0.9 : 0.55, 1.3);
+  });
+  around('roar', (s) => {
+    s.position.set(1.15, 1.5, 0.5);
+    s.scale.setScalar(0.45 + Math.abs(wave(t, 0.4)) * 0.2);
+  });
+  around('dig', (s, i) => {
+    const k = (t * 2 + i / 3) % 1;
+    s.position.set((i - 1) * (0.7 + k * 0.6), 0.1 + pulse(k, 1) * 0.6, 1.3);
+  });
+  around('hide', (s, i) => s.position.set(i ? 0.6 : -0.6, 0.3 + wave(t + i, 3) * 0.04, 1.6));
+  around('magic', (s, i) => {
+    const angle = t * 3 + (i * Math.PI * 2) / 3;
+    s.position.set(Math.cos(angle) * 1.2, 1 + Math.sin(angle * 0.7) * 0.6, Math.sin(angle));
+  });
+  around('fire', (s, i) => {
+    const k = (t * 1.8 + i / 3) % 1;
+    s.position.set(0.2 + k * 1.3, 0.55 + k * 0.25, 1.4);
+    s.scale.setScalar(0.25 + k * 0.4);
+  });
   show(extras.notes, has('dancing'), (s, i) => {
     const k = (t * 0.6 + i * 0.5) % 1;
     s.position.set((i ? 1 : -1) * (1.1 + k * 0.2), 1 + k * 0.9, 0.5);
@@ -1002,7 +1157,7 @@ function animate(now) {
 let last = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (now - last < (['walking', 'running', 'dragged'].some((name) => creature.classList.contains(name)) ? 15 : 32) || !creature.classList.contains('three')) return;
+  if (now - last < (['walking', 'running', 'dragged', 'fly', 'roll', 'flip'].some((name) => creature.classList.contains(name)) ? 15 : 32) || !creature.classList.contains('three')) return;
   last = now;
   animate(now);
   renderer.render(scene, camera);

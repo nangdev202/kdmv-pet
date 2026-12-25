@@ -218,4 +218,9 @@ async function preload(model) {
   await post(`${HOST}/api/generate`, {}, { model }, AbortSignal.timeout(120000));
 }
 
-module.exports = { chat, preload, listModels, ensureOllama, listCloudModels, chatModels, parseEmotion, CLOUD };
+// Takes a local model out of memory straight away.
+async function unload(model) {
+  await post(`${HOST}/api/generate`, {}, { model, keep_alive: 0 }, AbortSignal.timeout(10000));
+}
+
+module.exports = { chat, unload, preload, listModels, ensureOllama, listCloudModels, chatModels, parseEmotion, CLOUD };
