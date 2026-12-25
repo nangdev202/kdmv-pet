@@ -48,6 +48,7 @@ const FLAT = {
 let press = null; // pointer is down on the pet
 let landing = false;
 let answering = false;
+let listening = false;
 let speaking = false;
 let speechId = 0; // newer speech replaces older
 
@@ -61,6 +62,7 @@ function render() {
   if (running && !press?.dragging) classes.push('running');
   if (landing) classes.push('landing');
   if (talkTimer || speaking) classes.push('talking');
+  if (listening) classes.push('listening');
   // Fall back to the drawing if 3D could not start.
   if (threeD && window.pet3dReady) classes.push('three');
   creature.setAttribute('class', classes.join(' '));
@@ -95,6 +97,7 @@ function say(text, ms = Math.min(30000, 4000 + text.length * 60)) {
 
 function setChat(open) {
   if (!open) {
+    voiceIO.stopRecording();
     hush();
     showLook(false);
   }
@@ -256,6 +259,38 @@ $('form').addEventListener('submit', (event) => {
   send(message);
 });
 
+// Press once to talk; press again, or just stop talking, to send.
+async function listen() {
+  if (listening) return voiceIO.stopRecording();
+  if (answering) return;
+  hush();
+  listening = true;
+  window.pet.warmVoice();
+  $('mic').classList.add('on');
+  say(`${petName} is listening…`, 0);
+  render();
+  try {
+    const wav = await voiceIO.record();
+    listening = false;
+    render();
+    if (!wav) return say("I didn't hear anything.");
+    say('Writing that down…', 0);
+    const result = await window.pet.transcribe(wav);
+    if (result.missing) return say('Voice is not set up on this computer yet.');
+    if (result.error) return say(`I couldn't hear that. ${result.error}`);
+    if (!result.text) return say("I didn't catch that.");
+    await send(result.text);
+  } catch (error) {
+    console.error(error);
+    say(`I can't use the microphone. ${error.message}`);
+  } finally {
+    listening = false;
+    $('mic').classList.remove('on');
+    render();
+  }
+}
+
+$('mic').addEventListener('click', listen);
 $('gear').addEventListener('click', () => {
   if ($('keyform').hidden) showKeyForm();
   else {
@@ -318,6 +353,7 @@ $('game').addEventListener('click', () => {
   }));
 });
 
+window.pet.on('listen', () => { if (!listening) listen(); });
 window.pet.on('open-key', showKeyForm);
 window.pet.on('open-look', () => showLook(true));
 
@@ -384,7 +420,7 @@ function planFidget() {
 
 function fidget() {
   planFidget();
-  if (reaction || sleeping || walking || answering || speaking || press || !panel.hidden) return;
+  if (reaction || sleeping || walking || answering || listening || speaking || press || !panel.hidden) return;
   const choices = mood === 'sleepy' ? ['yawning', 'yawning', 'stretching']
     : mood === 'sad' || mood === 'hungry' ? ['curious', 'crying', 'confused']
       : ['wink', 'wink', 'curious', 'curious', 'curious', 'stretching', 'stretching', 'yawning', 'jumping', 'excited', 'dancing', 'spinning', 'butterfly', 'ball', 'proud', 'laughing', 'bored'];
@@ -398,7 +434,7 @@ planFidget();
 
 window.pet.on('react', (what) => {
   // Petting and eating have their own names; tricks and the rest match theirs.
-  if (what !== 'pet') sfx.play(what === 'feed' ? 'eat' : what === 'tired' ? 'yawning' : what);
+  if (what !== 'pet' && !listening) sfx.play(what === 'feed' ? 'eat' : what === 'tired' ? 'yawning' : what);
   if (what === 'feed') {
     react('eating', 2500);
     say('Nom nom!', 2500);
@@ -412,7 +448,7 @@ window.pet.on('react', (what) => {
     // Lots of petting makes Mochi bashful.
     petted = [...petted.filter((at) => Date.now() - at < 4000), Date.now()];
     const feeling = petted.length >= 4 ? 'shy' : 'love';
-    sfx.play(feeling === 'shy' ? 'shy' : petted.length > 1 ? 'love' : 'pet');
+    if (!listening) sfx.play(feeling === 'shy' ? 'shy' : petted.length > 1 ? 'love' : 'pet');
     react(feeling, 2000);
   } else if (TRICKS[what]) {
     react(what, TRICKS[what]);
@@ -453,6 +489,10 @@ window.pet.on('alert', ({ text, snooze, sound, quiet, action }) => {
   if (sound) voiceIO.chime();
   react('surprised', 1200);
   if (!quiet) speak(text);
+});
+
+window.pet.on('usage', (text) => {
+  $('usage').textContent = text;
 });
 
 window.pet.on('badge', (text) => {
