@@ -17,6 +17,15 @@ test('needs drop while awake and energy returns while asleep', () => {
   assert.strictEqual(brain.tick(stats, 100000, false).fullness, 0);
 });
 
+test('playing tires the pet until it will not play', () => {
+  let stats = { fullness: 90, energy: 40, happiness: 50 };
+  assert.strictEqual(brain.tooTired(stats, 'play'), false);
+  stats = brain.act(brain.act(stats, 'play'), 'play');
+  assert.deepStrictEqual(stats, { fullness: 78, energy: 10, happiness: 90 });
+  assert.strictEqual(brain.tooTired(stats, 'play'), true);
+  assert.strictEqual(brain.tooTired(stats, 'feed'), false);
+});
+
 test('mood follows the most urgent need', () => {
   assert.strictEqual(brain.mood({ fullness: 10, energy: 10, happiness: 10 }), 'sleepy');
   assert.strictEqual(brain.mood({ fullness: 10, energy: 80, happiness: 10 }), 'hungry');

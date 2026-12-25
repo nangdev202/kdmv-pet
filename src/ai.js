@@ -55,8 +55,11 @@ async function ensureOllama() {
   try {
     return await listModels();
   } catch {
-    const exe = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe');
-    if (!fs.existsSync(exe)) throw new Error('Ollama is not running');
+    const places = process.platform === 'darwin'
+      ? ['/usr/local/bin/ollama', '/opt/homebrew/bin/ollama', '/Applications/Ollama.app/Contents/Resources/ollama']
+      : [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe')];
+    const exe = places.find((place) => fs.existsSync(place));
+    if (!exe) throw new Error('Ollama is not running');
     const child = spawn(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true });
     child.on('error', () => {});
     child.unref();

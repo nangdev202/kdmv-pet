@@ -42,6 +42,8 @@ On Windows, you can also double-click `start.bat`. It runs `npm install` if the 
 
 Press 🎨 in the chat panel (or right-click, **Look**, **Customize**) to change the pet's name, shape, colour, accessory and size.
 
+Power behaves like real energy. It drains slowly while Mochi is awake (about 4 hours from full, faster when hungry), and playing, games and active tricks use it up. When worn out, Mochi will not play and naps (in a nightcap, dreaming) for about 5 minutes. Food restores a little.
+
 ## Everyday helpers
 
 For a quick reminder, type a message in chat and press **3m**, **5m**, **10m** or **30m**. You can snooze the alert when it appears.
@@ -104,3 +106,9 @@ The build writes an unpacked app and `KdmvPets-<version>-win-<arch>.zip` under `
 ## License
 
 [MIT](LICENSE)
+
+## Mac
+
+The Mac app has to be built on macOS. On GitHub, open **Actions**, choose **Build apps** and press **Run workflow**, then download the zip for your Mac (macos-latest is for Apple Silicon, macos-15-intel for Intel). On a Mac you can also run `npm ci` and `npm run build`.
+
+The app is not notarised by Apple, so the first time macOS blocks it: open **System Settings**, **Privacy & Security**, and press **Open Anyway**.

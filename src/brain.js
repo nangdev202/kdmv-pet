@@ -15,18 +15,22 @@ function tick(stats, minutes, sleeping) {
   return next;
 }
 
+// What each thing does to the needs, as in life: exercise tires, food and rest restore.
+const EFFECTS = {
+  feed: { fullness: 25, energy: 8, happiness: 5 },
+  pet: { happiness: 8, energy: 1 },
+  play: { happiness: 20, energy: -15, fullness: -6 },
+  game: { happiness: 8, energy: -4, fullness: -1 },
+  trick: { happiness: 4, energy: -6, fullness: -2 },
+};
+
+// Below this the pet is worn out: it will not play, and it naps when left in peace.
+const TIRED = 15;
+const tooTired = (stats, action) => (EFFECTS[action]?.energy || 0) <= -4 && stats.energy < TIRED;
+
 function act(stats, action) {
   const s = { ...stats };
-  if (action === 'feed') {
-    s.fullness = clamp(s.fullness + 25);
-    s.happiness = clamp(s.happiness + 5);
-  } else if (action === 'pet') {
-    s.happiness = clamp(s.happiness + 8);
-  } else if (action === 'play') {
-    s.happiness = clamp(s.happiness + 20);
-    s.energy = clamp(s.energy - 10);
-    s.fullness = clamp(s.fullness - 5);
-  }
+  for (const [key, change] of Object.entries(EFFECTS[action] || {})) s[key] = clamp(s[key] + change);
   return s;
 }
 
@@ -47,4 +51,4 @@ function mood(stats) {
   return 'idle';
 }
 
-module.exports = { freshStats, tick, power, act, mood };
+module.exports = { freshStats, tick, power, act, mood, tooTired, TIRED };

@@ -100,6 +100,7 @@ function setChat(open) {
     hush();
     showLook(false);
   }
+  if (panel.hidden === open) sfx.play(open ? 'open' : 'close');
   panel.hidden = !open;
   window.pet.chatOpen(open);
   if (open) input.focus();
@@ -207,6 +208,7 @@ for (const button of document.querySelectorAll('[data-look]')) {
   button.addEventListener('click', () => {
     const { look: key, value } = button.dataset;
     window.pet.customize(key, key === 'size' ? Number(value) : value);
+    sfx.play('wink');
   });
 }
 $('color').addEventListener('change', () => window.pet.customize('color', $('color').value));
@@ -221,6 +223,7 @@ $('surprise').addEventListener('click', () => {
   const other = (key) => pick([...document.querySelectorAll(`[data-look="${key}"]`)].map((b) => b.dataset.value).filter((v) => v !== look[key]));
   window.pet.customize('pet', pick(PETS.map(([id]) => id).filter((id) => id !== look.kind)));
   window.pet.customize('accessory', pick([...$('wear').options].filter((o) => !o.disabled && o.value !== look.chosen).map((o) => o.value)));
+  sfx.play('excited');
   react('excited', 2000);
 });
 $('style').addEventListener('click', () => showLook(true));
@@ -334,11 +337,17 @@ $('task').addEventListener('click', () => {
 
 const HANDS = ['✊', '✋', '✌️'];
 $('game').addEventListener('click', () => {
+  // A worn-out pet says so instead of starting a game.
+  if ($('energy').value < 15) {
+    react('yawning', 2500);
+    return say('So tired… let me rest a bit. 💤', 3500);
+  }
   say('Rock, paper, scissors! Your move:', 30000);
   bubble.appendChild(document.createElement('br'));
   HANDS.forEach((hand, mine) => alertButton(hand, () => {
     const theirs = Math.floor(Math.random() * 3);
     const result = (mine - theirs + 3) % 3; // 0 draw, 1 you win, 2 Mochi wins
+    sfx.play(['draw', 'win', 'lose'][result]);
     say(`${HANDS[mine]} against ${HANDS[theirs]}: ${['A draw!', 'You win!', 'I win!'][result]}`, 6000);
     react(['wink', 'crying', 'dancing'][result], 2500);
     window.pet.care('game');
@@ -371,6 +380,7 @@ window.pet.on('state', (state) => {
   for (const part of ['skin', 'belly', 'limb', 'leaf']) {
     document.documentElement.style.setProperty(`--${part}`, (THEMES[state.theme] || THEMES.mint)[part]);
   }
+  sfx.enable(state.sounds);
   input.placeholder = `Ask ${petName} anything…`;
   for (const key of ['fullness', 'energy', 'happiness']) $(key).value = state.stats[key];
   render();
@@ -423,16 +433,23 @@ function fidget() {
 planFidget();
 
 window.pet.on('react', (what) => {
+  // Petting and eating have their own names; tricks and the rest match theirs.
+  if (what !== 'pet' && !listening) sfx.play(what === 'feed' ? 'eat' : what === 'tired' ? 'yawning' : what);
   if (what === 'feed') {
     react('eating', 2500);
     say('Nom nom!', 2500);
+  } else if (what === 'tired') {
+    react('yawning', 2500);
+    say('So tired… let me rest a bit. 💤', 3500);
   } else if (what === 'play') {
     react('happy', 3000);
     say('Wheee!', 2500);
   } else if (what === 'pet') {
     // Lots of petting makes Mochi bashful.
     petted = [...petted.filter((at) => Date.now() - at < 4000), Date.now()];
-    react(petted.length >= 4 ? 'shy' : 'love', 2000);
+    const feeling = petted.length >= 4 ? 'shy' : 'love';
+    if (!listening) sfx.play(feeling === 'shy' ? 'shy' : petted.length > 1 ? 'love' : 'pet');
+    react(feeling, 2000);
   } else if (TRICKS[what]) {
     react(what, TRICKS[what]);
   } else if (what === 'water') {
@@ -515,6 +532,7 @@ creature.addEventListener('pointerdown', (event) => {
 window.addEventListener('pointermove', (event) => {
   if (press && !press.dragging && Math.hypot(event.screenX - press.x, event.screenY - press.y) > 4) {
     press.dragging = true;
+    sfx.play('pickup');
     window.pet.drag(true);
     render();
   }
@@ -531,7 +549,10 @@ function release(event) {
   if (!press) return;
   const { dragging, shakes } = press;
   press = null;
-  if (shakes >= 5) react('dizzy', TRICKS.dizzy);
+  if (shakes >= 5) {
+    react('dizzy', TRICKS.dizzy);
+    sfx.play('dizzy');
+  }
   if (dragging) window.pet.drag(false);
   else if (event.type === 'pointerup') window.pet.care('pet');
   render();

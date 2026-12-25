@@ -3,23 +3,40 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const pkg = require('../package.json');
 
-if (process.platform !== 'win32') throw new Error('Build on Windows with Windows Electron installed.');
+// Each system builds its own app: run this on Windows for Windows, on a Mac for macOS.
+const mac = process.platform === 'darwin';
+if (!mac && process.platform !== 'win32') throw new Error('Build on Windows or macOS.');
 process.chdir(path.resolve(__dirname, '..'));
-const runtime = path.dirname(require('electron'));
+// On a Mac the runtime is the whole Electron.app; on Windows it is the folder holding electron.exe.
+const runtime = mac ? path.resolve(require('electron'), '../../..') : path.dirname(require('electron'));
 const dist = path.resolve('dist');
 fs.mkdirSync(dist, { recursive: true });
 const stage = fs.mkdtempSync(path.join(dist, 'build-'));
-const out = path.join(stage, 'KdmvPets');
-const app = path.join(out, 'resources', 'app');
+const out = path.join(stage, mac ? 'KdmvPets.app' : 'KdmvPets');
+const app = path.join(out, ...(mac ? ['Contents', 'Resources'] : ['resources']), 'app');
 fs.cpSync(runtime, out, {
   recursive: true,
+  verbatimSymlinks: true, // Mac frameworks rely on their relative links
   filter: file => path.basename(file) !== 'default_app.asar',
 });
-fs.renameSync(path.join(out, 'electron.exe'), path.join(out, 'KdmvPets.exe'));
+if (!mac) fs.renameSync(path.join(out, 'electron.exe'), path.join(out, 'KdmvPets.exe'));
 const dependencies = Object.keys(pkg.dependencies).map(name => path.join('node_modules', name));
 for (const file of ['package.json', 'LICENSE', 'src', 'voice/voxcpm_server.py', ...dependencies]) {
   fs.cpSync(file, path.join(app, file), { recursive: true });
 }
-const zip = path.join(dist, `KdmvPets-${pkg.version}-win-${process.arch}.zip`);
-execFileSync('tar.exe', ['-a', '-cf', zip, '-C', stage, 'KdmvPets']);
-console.log(path.join(out, 'KdmvPets.exe'), zip);
+const zip = path.join(dist, `KdmvPets-${pkg.version}-${mac ? 'mac' : 'win'}-${process.arch}.zip`);
+if (mac) {
+  const plist = path.join(out, 'Contents', 'Info.plist');
+  const set = (key, value) => execFileSync('plutil', ['-replace', key, '-string', value, plist]);
+  set('CFBundleName', 'KdmvPets');
+  set('CFBundleDisplayName', 'KdmvPets');
+  set('CFBundleIdentifier', 'com.kdmv.pets');
+  set('NSMicrophoneUsageDescription', 'KdmvPets listens when you talk to your pet.');
+  // Changing the app breaks Electron's signature. This signs it locally (not notarised).
+  execFileSync('codesign', ['--force', '--deep', '--sign', '-', out]);
+  execFileSync('ditto', ['-c', '-k', '--keepParent', out, zip]);
+  console.log(out, zip);
+} else {
+  execFileSync('tar.exe', ['-a', '-cf', zip, '-C', stage, 'KdmvPets']);
+  console.log(path.join(out, 'KdmvPets.exe'), zip);
+}

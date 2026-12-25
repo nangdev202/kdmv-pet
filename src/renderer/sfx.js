@@ -1,0 +1,79 @@
+// Little synthesized sounds for playing with the pet. No audio files needed.
+
+const sfx = (() => {
+  // Each note: [start, length, pitch, end pitch, wave, loudness, wobble]. Times are in seconds, pitches in Hz.
+  const boing = (at, pitch = 220) => [at, 0.22, pitch, pitch * 2.4, 'sine', 0.2, 18];
+  const melody = (pitches, gap, length = gap * 1.4, wave = 'triangle') =>
+    pitches.map((pitch, i) => [i * gap, length, pitch, pitch, wave, 0.14]);
+
+  const SOUNDS = {
+    pet: [[0, 0.14, 620, 880, 'sine', 0.14], [0.13, 0.22, 880, 1040, 'sine', 0.13, 14]],
+    love: melody([784, 988, 1319], 0.1, 0.22, 'sine'),
+    shy: [[0, 0.4, 900, 640, 'sine', 0.13, 11]],
+    eat: [0, 0.2, 0.4].map((at) => [at, 0.09, 260, 110, 'square', 0.09]),
+    play: [boing(0), boing(0.24, 300), [0.5, 0.2, 990, 1320, 'triangle', 0.13]],
+    water: [0, 0.16, 0.32].map((at, i) => [at, 0.11, 420 + i * 90, 1100 + i * 120, 'sine', 0.16]),
+    pickup: [[0, 0.2, 300, 900, 'triangle', 0.14]],
+    land: [[0, 0.13, 170, 55, 'sine', 0.3], boing(0.1, 180)],
+    dizzy: [[0, 1.1, 620, 240, 'sine', 0.15, 9]],
+    jumping: [boing(0), boing(0.6, 250), boing(1.2, 280)],
+    spinning: [[0, 0.6, 250, 1400, 'sine', 0.13, 16]],
+    dancing: melody([523, 659, 784, 659, 880, 784, 1047], 0.15),
+    excited: melody([523, 659, 784, 1047], 0.08),
+    wink: [[0, 0.3, 1568, 1568, 'sine', 0.11], [0.07, 0.35, 2093, 2093, 'sine', 0.09]],
+    yawning: [[0, 0.5, 300, 520, 'triangle', 0.11], [0.5, 0.9, 520, 180, 'triangle', 0.11, 5]],
+    stretching: [[0, 1, 220, 520, 'triangle', 0.11, 7]],
+    curious: [[0, 0.14, 500, 500, 'triangle', 0.13], [0.18, 0.24, 620, 940, 'triangle', 0.14]],
+    butterfly: melody([1319, 1760, 1568, 2093, 1760, 2349], 0.16, 0.18, 'sine'),
+    ball: [0, 0.45, 0.82, 1.1, 1.3].map((at, i) => [at, 0.12, 240 + i * 25, 90, 'sine', 0.24 - i * 0.035]),
+    crying: [0, 0.55].map((at) => [at, 0.45, 760, 420, 'sine', 0.13, 8]),
+    win: melody([523, 659, 784, 1047, 784, 1047], 0.11),
+    lose: melody([392, 370, 349, 262], 0.2),
+    draw: melody([523, 523], 0.18, 0.14),
+    open: [[0, 0.09, 420, 840, 'sine', 0.13]],
+    close: [[0, 0.09, 700, 350, 'sine', 0.11]],
+  };
+
+  // Schedules one sound on an audio context. Pitch shifts slightly so repeats don't feel mechanical.
+  function schedule(context, name, shift = 0.95 + Math.random() * 0.1) {
+    for (const [start, length, from, to, wave, loudness, wobble] of SOUNDS[name] || []) {
+      const at = context.currentTime + start;
+      const tone = context.createOscillator();
+      const volume = context.createGain();
+      tone.type = wave;
+      tone.frequency.setValueAtTime(from * shift, at);
+      tone.frequency.exponentialRampToValueAtTime(to * shift, at + length);
+      volume.gain.setValueAtTime(0.0001, at);
+      volume.gain.exponentialRampToValueAtTime(loudness, at + 0.01);
+      volume.gain.exponentialRampToValueAtTime(0.001, at + length);
+      tone.connect(volume).connect(context.destination);
+      if (wobble) {
+        const shake = context.createOscillator();
+        const depth = context.createGain();
+        shake.frequency.value = wobble;
+        depth.gain.value = from * 0.07;
+        shake.connect(depth).connect(tone.frequency);
+        shake.start(at);
+        shake.stop(at + length);
+      }
+      tone.start(at);
+      tone.stop(at + length);
+    }
+  }
+
+  let shared;
+  let enabled = true;
+  const last = {};
+
+  function play(name) {
+    const now = Date.now();
+    // Quick repeats of the same sound would pile up into noise.
+    if (!enabled || !SOUNDS[name] || now - (last[name] || 0) < 250) return;
+    last[name] = now;
+    shared ||= new AudioContext();
+    shared.resume();
+    schedule(shared, name);
+  }
+
+  return { play, schedule, names: Object.keys(SOUNDS), enable: (on) => { enabled = on; } };
+})();

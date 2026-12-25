@@ -37,8 +37,8 @@ let data = {
   favorites: [],
   briefed: '',
   powerNap: true,
-  drainMinutes: 3,
-  napLength: '15-30', // seconds
+  tireHours: 4, // awake time from full power to empty
+  rest: '240-360', // seconds of sleep from empty to full
   eyes: false,
   today: {},
   xp: 0,
@@ -110,6 +110,8 @@ function load() {
     // Time passed while closed, capped so the pet is not starving after a holiday.
     const minutes = Math.min(120, (Date.now() - data.savedAt) / 60000);
     data.stats = brain.tick(data.stats, minutes, true);
+    // It slept while the app was closed.
+    data.stats.energy = brain.power(data.stats.energy, minutes * 60, { asleep: true, drainSeconds: 1, fillSeconds: 1800 });
   } catch {
     // First run.
   }
@@ -137,6 +139,7 @@ const sendState = () => send('state', {
   weather: extras.weatherFor(data.weather, new Date()),
   food,
   kind: data.kind,
+  sounds: data.sound && !data.quiet,
   color: data.color,
   size: data.size,
   chosen: data.accessory,
@@ -175,12 +178,7 @@ function todaySummary() {
   return `📅 Today: ${focus} focus min, ${tasks} tasks done, ${pets} cuddles, ${naps} power naps, ${water} of ${WATER_GOAL} glasses of water.`;
 }
 
-// Any attention from the user fills the power right up.
-function touch() {
-  data.stats.energy = 100;
-}
-
-// Called every second: run down when left alone, recharge while asleep.
+// Called every second: tire slowly while awake, recover while asleep.
 function runPower() {
   const now = Date.now();
   const seconds = Math.min(5, (now - lastPower) / 1000);
@@ -188,13 +186,13 @@ function runPower() {
   const inUse = chatOpen || busy || Boolean(drag);
   if (sleeping || !inUse) {
     data.stats.energy = brain.power(data.stats.energy, seconds, {
-      asleep: sleeping, drainSeconds: data.drainMinutes * 60, fillSeconds: napFill,
+      // An empty stomach wears it out faster.
+      asleep: sleeping, drainSeconds: data.tireHours * 3600 / (data.stats.fullness < 25 ? 1.5 : 1), fillSeconds: napFill,
     });
   }
   if (!data.powerNap) {
-    if (!sleeping) touch();
-    else if (sleepReason === 'power') setSleeping(false);
-  } else if (!sleeping && !inUse && data.stats.energy <= 0) {
+    if (sleepReason === 'power') setSleeping(false);
+  } else if (!sleeping && !inUse && data.stats.energy < brain.TIRED) {
     count('naps');
     setSleeping(true, 'power');
   } else if (sleepReason === 'power' && data.stats.energy >= 100) {
@@ -329,7 +327,7 @@ const env = {
 function setSleeping(value, reason = 'manual') {
   sleeping = value;
   sleepReason = value ? reason : null;
-  if (value) napFill = extras.napSeconds(data.napLength);
+  if (value) napFill = extras.napSeconds(data.rest);
   walkTarget = null;
   send('walk', 0);
   sendState();
@@ -337,8 +335,17 @@ function setSleeping(value, reason = 'manual') {
 
 let lastPetXp = 0;
 
+// Too worn out to play: it yawns instead.
+function refuses(action) {
+  if (!brain.tooTired(data.stats, action)) return false;
+  send('react', 'tired');
+  return true;
+}
+
 function care(action) {
-  if (sleeping) setSleeping(false);
+  // Stroking a sleeping pet does not wake it, but anything else does.
+  if (sleeping && action !== 'pet') setSleeping(false);
+  if (refuses(action)) return false;
   // Petting over and over earns only now and then.
   if (action !== 'pet' || Date.now() - lastPetXp > 10000) {
     if (action === 'pet') lastPetXp = Date.now();
@@ -346,7 +353,6 @@ function care(action) {
     if (action === 'water') count('water');
     earn(action);
   }
-  touch();
   data.stats = brain.act(data.stats, action);
   send('react', action);
   if (action === 'water') {
@@ -356,6 +362,7 @@ function care(action) {
   }
   sendState();
   save();
+  return true;
 }
 
 function toggleHidden() {
@@ -382,7 +389,6 @@ function applySize() {
 
 function openChat() {
   if (sleeping) setSleeping(false);
-  touch();
   walkTarget = null;
   send('walk', 0);
   win.show();
@@ -452,8 +458,8 @@ function helperMenu() {
           checked: data.powerNap,
           click: (item) => { data.powerNap = item.checked; save(); },
         },
-        { label: 'Runs out after', submenu: choices('drainMinutes', { 1: '1 minute', 3: '3 minutes', 10: '10 minutes', 30: '30 minutes' }) },
-        { label: 'Nap lasts', submenu: choices('napLength', { '15-30': '15 to 30 seconds', 60: '1 minute', 120: '2 minutes' }) },
+        { label: 'Gets tired after', submenu: choices('tireHours', { 1: '1 hour', 4: '4 hours', 8: '8 hours' }) },
+        { label: 'Full sleep takes', submenu: choices('rest', { 60: '1 minute', '240-360': 'About 5 minutes', 900: '15 minutes' }) },
       ],
     },
     { label: 'Today', click: () => announce(todaySummary(), true) },
@@ -461,7 +467,7 @@ function helperMenu() {
       label: 'Quiet mode (no chatter or sounds)',
       type: 'checkbox',
       checked: data.quiet,
-      click: (item) => { data.quiet = item.checked; save(); },
+      click: (item) => { data.quiet = item.checked; save(); sendState(); },
     },
     {
       label: 'Open',
@@ -505,7 +511,7 @@ function helperMenu() {
       submenu: [
         toggle('Sleep when I am away', 'autoSleep'),
         toggle('Battery and memory alerts', 'pcAlerts'),
-        toggle('Chime sound', 'sound'),
+        toggle('Sound effects', 'sound'),
         toggle('Eye rest reminder (20 min)', 'eyes'),
         { label: 'Break reminder', submenu: choices('breakMinutes', { 0: 'Off', 25: 'Every 25 min', 50: 'Every 50 min', 90: 'Every 90 min' }) },
         { label: 'Water reminder', submenu: choices('waterMinutes', { 0: 'Off', 30: 'Every 30 min', 60: 'Every 60 min', 120: 'Every 2 hours' }) },
@@ -696,7 +702,13 @@ function startMoving(run) {
 
 function trick(name) {
   if (sleeping) setSleeping(false);
-  touch();
+  // Active tricks take energy. Playing ball has already paid for itself.
+  if (['running', 'dancing', 'jumping', 'spinning'].includes(name)) {
+    if (refuses('trick')) return;
+    data.stats = brain.act(data.stats, 'trick');
+    sendState();
+    save();
+  }
   if (name === 'running') startMoving(true);
   else send('react', name);
 }
@@ -710,6 +722,9 @@ function lookAtCursor() {
 // ---- the PC ----
 
 function findBattery() {
+  if (process.platform === 'darwin') {
+    return void execFile('pmset', ['-g', 'batt'], (_error, output) => { hasBattery = String(output).includes('InternalBattery'); });
+  }
   execFile('powershell.exe', ['-NoProfile', '-Command', '@(Get-CimInstance Win32_Battery).Count'], { windowsHide: true },
     (_error, output) => { hasBattery = Number(output) > 0; });
 }
@@ -741,7 +756,7 @@ function badgeText() {
   }
   if (stopwatch) parts.push(`⏱ ${extras.elapsed(Date.now() - stopwatch)}`);
   {
-    if (sleepReason === 'power') parts.push(`💤 ${Math.ceil((100 - data.stats.energy) / 100 * napFill)}s`);
+    if (sleepReason === 'power') parts.push(`💤 ${extras.elapsed((100 - data.stats.energy) / 100 * napFill * 1000)}`);
     parts.push(`⚡ ${Math.round(data.stats.energy)}%`);
     parts.push(`💚 Lv ${extras.levelFor(data.xp)}`);
     if (data.todos.length) parts.push(`📝 ${data.todos.length}`);
@@ -944,7 +959,7 @@ function menu() {
         submenu: Object.entries({ onigiri: '🍙 Rice ball', apple: '🍎 Apple', cake: '🍰 Cake', tea: '🍵 Tea' })
           .map(([name, label]) => ({ label, click: () => { food = name; care('feed'); } })),
       },
-      { label: 'Play ball', click: () => { care('play'); trick('ball'); } },
+      { label: 'Play ball', click: () => { if (care('play')) trick('ball'); } },
       {
         label: 'Do a trick',
         submenu: Object.entries({ running: 'Run', dancing: 'Dance', jumping: 'Jump', spinning: 'Spin', wink: 'Wink and wave', stretching: 'Stretch', yawning: 'Yawn', butterfly: 'Call a butterfly', shy: 'Be shy', crying: 'Cry', dizzy: 'Get dizzy' })
@@ -1111,7 +1126,6 @@ ipcMain.on('ignore-mouse', (_event, ignore) => win.setIgnoreMouseEvents(ignore, 
 ipcMain.on('drag', (_event, on) => {
   if (on) {
     if (sleeping) setSleeping(false);
-    touch();
     const cursor = screen.getCursorScreenPoint();
     drag = { dx: cursor.x - pos.x, dy: cursor.y - pos.y };
     dragTrail = [];
@@ -1362,7 +1376,6 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('KdmvPets');
     load();
-    touch(); // Mochi starts the day with full power.
     // The only permission the window needs is the microphone.
     session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) => allow(permission === 'media'));
     createWindow();
@@ -1379,7 +1392,12 @@ if (!app.requestSingleInstanceLock()) {
       showBrief();
     }, 1500));
 
-    const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
+    let icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
+    if (process.platform === 'darwin') {
+      icon = icon.resize({ height: 18 }); // the menu bar is small
+      app.dock.hide(); // a desktop pet lives in the menu bar, not the Dock
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    }
     tray = new Tray(icon);
     tray.setToolTip('KdmvPets');
     tray.on('click', openChat);

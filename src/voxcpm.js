@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const PYTHON = path.join(ROOT, '.venv-voice', 'Scripts', 'python.exe');
+const PYTHON = path.join(ROOT, '.venv-voice', ...(process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python']));
 const SERVER = path.join(ROOT, 'voice', 'voxcpm_server.py');
 const token = crypto.randomBytes(24).toString('hex');
 

@@ -4,7 +4,15 @@
 const os = require('node:os');
 
 // name -> [program, ...args] or a Windows URI
-const APPS = {
+const macApp = (name) => ['open', '-a', name];
+const APPS = process.platform === 'darwin' ? {
+  notepad: macApp('TextEdit'),
+  calculator: macApp('Calculator'),
+  explorer: macApp('Finder'),
+  paint: macApp('Preview'),
+  'task manager': macApp('Activity Monitor'),
+  settings: macApp('System Settings'),
+} : {
   notepad: ['notepad.exe'],
   calculator: ['calc.exe'],
   explorer: ['explorer.exe'],
