@@ -1,0 +1,6 @@
+{
+    "name": "KdmvPets.DesktopWindow.Editor",
+    "rootNamespace": "KdmvPets.Desktop.Editor",
+    "references": [],
+    "includePlatforms": [ "Editor" ]
+}

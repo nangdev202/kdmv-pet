@@ -1,0 +1,11 @@
+{
+    "name": "KdmvPets.Pet",
+    "rootNamespace": "KdmvPets.Pet",
+    "references": [
+        "KdmvPets.DesktopWindow",
+        "Unity.Animation.Rigging",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "autoReferenced": true
+}

@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3D Virtual Pet Viewer</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2030; color: #f3f4f8;
+    font: 14px system-ui, sans-serif; }
+  canvas { display: block; touch-action: none; }
+  .panel { position: fixed; background: rgba(18, 21, 33, .72); border-radius: 12px; padding: 10px 12px;
+    backdrop-filter: blur(8px); }
+  #status { top: 10px; left: 10px; width: 220px; }
+  #tools { top: 10px; right: 10px; width: 210px; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+  #tools label { grid-template-columns: minmax(0, 1fr); }
+  select { width: 100%; }
+  #actions { bottom: calc(10px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; }
+  .bar { display: grid; grid-template-columns: 56px 1fr 30px; align-items: center; gap: 6px; margin-top: 6px; }
+  .bar i { display: block; height: 8px; border-radius: 4px; background: #333a52; overflow: hidden; }
+  .bar b { display: block; height: 100%; background: #7fd1a0; }
+  #message { margin-top: 8px; min-height: 2.6em; color: #c9cde0; }
+  button, select { font: inherit; color: inherit; background: #394162; border: 0; border-radius: 9px;
+    padding: 9px 12px; cursor: pointer; }
+  button:hover { background: #4a5480; }
+  button[aria-pressed="true"] { background: #6b78c4; }
+  #actions button { font-size: 16px; padding: 12px 16px; white-space: nowrap; }
+  label { display: grid; gap: 3px; font-size: 12px; color: #c9cde0; }
+  input[type=file] { width: 100%; font-size: 11px; }
+  #fps { font-variant-numeric: tabular-nums; }
+  #error { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 24px; }
+  @media (max-width: 620px) {
+    #status { width: 168px; font-size: 12px; }
+    #tools { width: 140px; font-size: 12px; }
+    #actions button { font-size: 14px; padding: 11px 10px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="panel" id="status">
+  <strong id="stateName">Idle</strong>
+  <div id="bars"></div>
+  <div id="message" aria-live="polite">Drag to orbit, pinch or scroll to zoom. Stroke the pet to pet it.</div>
+</div>
+
+<div class="panel" id="tools">
+  <label>Preview mood
+    <select id="force">
+      <option value="">Auto (from needs)</option>
+      <option value="idle">Idle</option>
+      <option value="happy">Happy</option>
+      <option value="hungry">Hungry</option>
+      <option value="sleep">Sleep</option>
+    </select>
+  </label>
+  <button id="skeletonBtn" aria-pressed="false">Debug skeleton</button>
+  <button id="fpsBtn" aria-pressed="false">Show FPS</button>
+  <div id="fps" hidden></div>
+  <label>Rigged model (.glb)<input type="file" id="modelFile" accept=".glb,.gltf"></label>
+  <label>Environment (.hdr)<input type="file" id="hdrFile" accept=".hdr"></label>
+</div>
+
+<div class="panel" id="actions">
+  <button data-action="feed">🍖 Feed</button>
+  <button data-action="pet">✋ Pet</button>
+  <button data-action="play">🎾 Play</button>
+  <button data-action="sleep">💤 Sleep</button>
+</div>
+
+<div id="error">Could not load Three.js. This page needs an internet connection the first time it opens.</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+  }
+}
+</script>
+
+<script>
+  // A failed module import never runs the module, so report it from a classic script.
+  setTimeout(() => { if (!window.petViewer) document.getElementById('error').style.display = 'grid'; }, 8000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ============================================================ 1. Helpers
+const { clamp, lerp, damp, randFloat } = THREE.MathUtils;
+const TAU = Math.PI * 2;
+const $ = (id) => document.getElementById(id);
+/** Shortest signed difference between two angles. */
+const angleDelta = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+// ============================================================ 2. Scene, camera, lights
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // cap: phones report 3 or more
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2a3048);
+scene.fog = new THREE.Fog(0x2a3048, 12, 24);
+
+// Image-based lighting. The built-in room needs no download; an .hdr file can replace it.
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 60);
+camera.position.set(3.6, 2.3, 4.8);
+
+function addSun(color, intensity, position) {
+  const light = new THREE.DirectionalLight(color, intensity);
+  light.position.set(...position);
+  scene.add(light);
+  return light;
+}
+const keyLight = addSun(0xfff1dd, 2.2, [3, 5, 3]);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.radius = 5; // soft edges
+keyLight.shadow.bias = -0.0005;
+keyLight.shadow.normalBias = 0.02;
+Object.assign(keyLight.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 14 });
+addSun(0x8fb4ff, 3.0, [-3, 3, -4]); // rim light from behind
+
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(5, 64),
+  new THREE.MeshStandardMaterial({ color: 0x59628a, roughness: 0.95 }),
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// ============================================================ 3. Camera controls
+// Added BEFORE OrbitControls so that a press on the pet can claim the pointer first.
+const petting = createPettingInput(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.8, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.enablePan = false;
+controls.minDistance = 3;
+controls.maxDistance = 10;
+controls.maxPolarAngle = Math.PI * 0.49; // never go under the floor
+controls.update();
+
+// ============================================================ 4. Placeholder rig
+// Every model, placeholder or GLB, exposes: { root, update(dt, frame), headPosition(v), dispose() }.
+// `frame` = { state, time, moving (0..1), sniffing, eating }.
+const GAIT_HZ = 1.3; // walk cycles per second
+
+const fur = (color, extra) => new THREE.MeshPhysicalMaterial({
+  color, roughness: 0.85, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffd9a8), ...extra,
+});
+
+function createPlaceholderRig() {
+  const coat = fur(0xc9854a);
+  const cream = fur(0xf0d9b5);
+  const dark = new THREE.MeshPhysicalMaterial({ color: 0x1b1512, roughness: 0.15, clearcoat: 1 });
+
+  const root = new THREE.Group();
+
+  const bone = (name, parent, x = 0, y = 0, z = 0) => {
+    const b = new THREE.Bone();
+    b.name = name;
+    b.position.set(x, y, z);
+    parent.add(b);
+    return b;
+  };
+  const part = (parent, geometry, material, position = [0, 0, 0], scale = [1, 1, 1]) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(...position);
+    mesh.scale.set(...scale);
+    mesh.castShadow = mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  const ball = (r) => new THREE.SphereGeometry(r, 32, 24);
+  /** A capsule that runs from the bone's origin to `end`. */
+  const limb = (parent, end, radius, material) => {
+    const v = new THREE.Vector3(...end);
+    const mesh = part(parent, new THREE.CapsuleGeometry(radius, v.length(), 6, 16), material);
+    mesh.position.copy(v).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
+    return mesh;
+  };
+
+  // Spine chain. The creature faces +Z.
+  const hips = bone('hips', root, 0, 0.95, -0.42);
+  const spine = bone('spine', hips, 0, 0, 0.3);
+  const chest = bone('chest', spine, 0, 0, 0.36);
+  const neck = bone('neck', chest, 0, 0.1, 0.18);
+  const head = bone('head', neck, 0, 0.3, 0.2);
+  const jaw = bone('jaw', head, 0, -0.1, 0.16);
+
+  part(hips, ball(0.31), coat);
+  part(spine, ball(0.31), coat, [0, 0, 0], [1, 0.96, 1.25]);
+  const chestMesh = part(chest, ball(0.35), coat);
+  part(chest, ball(0.25), cream, [0, -0.11, 0.13]);
+  limb(neck, [0, 0.3, 0.2], 0.17, coat);
+
+  part(head, ball(0.32), coat, [0, 0.07, 0.02], [1.05, 0.95, 0.95]);
+  part(head, ball(0.17), cream, [0, -0.02, 0.27], [1, 0.75, 1.15]); // muzzle
+  part(head, ball(0.065), dark, [0, 0.03, 0.47], [1.2, 0.9, 0.9]); // nose
+  part(jaw, ball(0.11), cream, [0, -0.02, 0.07], [1, 0.45, 1.3]);
+
+  const eyes = [-1, 1].map((side) => {
+    const eye = part(head, ball(0.055), dark, [side * 0.13, 0.13, 0.285]);
+    part(eye, ball(0.015), new THREE.MeshBasicMaterial({ color: 0xffffff }), [side * 0.01, 0.022, 0.048]);
+    return eye;
+  });
+  const ears = [-1, 1].map((side) => {
+    const ear = bone(side < 0 ? 'ear.R' : 'ear.L', head, side * 0.2, 0.3, -0.03);
+    part(ear, new THREE.ConeGeometry(0.12, 0.28, 24), coat, [0, 0.1, 0], [1, 1, 0.5]);
+    part(ear, new THREE.ConeGeometry(0.07, 0.18, 24), cream, [0, 0.07, 0.045], [1, 1, 0.3]);
+    return { bone: ear, side, twitch: 0 };
+  });
+
+  // Tail: four bones pointing backwards.
+  const tail = [];
+  let parent = hips;
+  for (let i = 0; i < 4; i++) {
+    const b = bone(`tail${i + 1}`, parent, 0, i ? 0 : 0.1, i ? -0.18 : -0.24);
+    limb(b, [0, 0, -0.18], 0.085 - i * 0.012, i === 3 ? cream : coat);
+    tail.push(b);
+    parent = b;
+  }
+
+  // Legs: upper > lower > paw, solved with two-bone IK so the paws stay on the floor.
+  const L1 = 0.45, L2 = 0.45, PAW_HEIGHT = 0.09;
+  const legs = [
+    // name,     parent, side, bend (+1 elbow back, -1 knee forward), phase in the walk cycle
+    ['front.L', chest, 1, 1, 0.25],
+    ['front.R', chest, -1, 1, 0.75],
+    ['rear.L', hips, 1, -1, 0],
+    ['rear.R', hips, -1, -1, 0.5],
+  ].map(([name, mount, side, bend, phase]) => {
+    const upper = bone(`${name}.upper`, mount, side * 0.23, -0.08, 0);
+    const lower = bone(`${name}.lower`, upper, 0, -L1, 0);
+    const paw = bone(`${name}.paw`, lower, 0, -L2, 0);
+    limb(upper, [0, -L1, 0], 0.11, coat);
+    limb(lower, [0, -L2, 0], 0.085, coat);
+    part(paw, ball(0.12), cream, [0, -0.01, 0.04], [1, 0.72, 1.3]);
+    return { upper, lower, paw, mount, bend, phase, front: bend > 0, side, homeZ: bend > 0 ? 0.24 : -0.42 };
+  });
+
+  // ---------------------------------------- pose channels
+  // One flat set of numbers per mood. The rig eases towards the active set,
+  // so any mood can blend into any other.
+  const BASE = {
+    height: 0.95, pitch: 0, curl: 0, neck: 0, headPitch: 0, headYaw: 0, headRoll: 0,
+    tail: 0.45, tailCurl: 0, wag: 0.12, wagSpeed: 2, eyes: 1, ears: 0, jaw: 0,
+    frontReach: 0, rearReach: 0, bounce: 0,
+  };
+  const POSES = {
+    idle: {},
+    happy: { wag: 0.65, wagSpeed: 13, tail: 0.95, neck: -0.12, headPitch: -0.08, jaw: 0.3, bounce: 1 },
+    hungry: { neck: 0.95, headPitch: -0.15, pitch: 0.12, tail: 0.05, wag: 0.08, ears: 0.35, eyes: 0.85 },
+    sleep: {
+      height: 0.45, curl: 0.3, neck: 0.75, headPitch: 0.15, headRoll: 0.2, tail: -0.15, tailCurl: 0.6,
+      wag: 0, eyes: 0.08, ears: 0.55, frontReach: 0.68, rearReach: 0.22,
+    },
+    eating: { neck: 1.5, headPitch: -0.25, pitch: 0.2, height: 0.86, wag: 0.3, wagSpeed: 7, frontReach: 0.1 },
+  };
+  const pose = { ...BASE };
+
+  let blinkIn = 2, blink = 0, twitchIn = 3, wagPhase = 0, gaitPhase = 0;
+
+  /** Two-bone IK in the leg's swing plane. `target` is in root space. */
+  const target = new THREE.Vector3();
+  function solveLeg(leg) {
+    root.localToWorld(target);
+    leg.mount.worldToLocal(target).sub(leg.upper.position);
+    const reach = clamp(Math.hypot(target.y, target.z), 0.2, L1 + L2 - 0.001);
+    const aim = Math.atan2(-target.z, -target.y);
+    const hipAngle = Math.acos(clamp((L1 * L1 + reach * reach - L2 * L2) / (2 * L1 * reach), -1, 1));
+    const knee = Math.acos(clamp((L1 * L1 + L2 * L2 - reach * reach) / (2 * L1 * L2), -1, 1));
+    leg.upper.rotation.x = aim + leg.bend * hipAngle;
+    leg.lower.rotation.x = -leg.bend * (Math.PI - knee);
+    // Keep the paw flat: cancel every pitch above it.
+    let above = 0;
+    for (let b = leg.lower; b !== root; b = b.parent) above += b.rotation.x;
+    leg.paw.rotation.x = -above;
+  }
+
+  function update(dt, frame) {
+    const { time, moving } = frame;
+    const key = frame.eating ? 'eating' : frame.state;
+    const goal = { ...BASE, ...POSES[key] };
+    // While pacing without sniffing, the head comes up again.
+    if (key === 'hungry' && !frame.sniffing) Object.assign(goal, { neck: 0.25, pitch: 0 });
+    for (const k in pose) pose[k] = damp(pose[k], goal[k], 5, dt);
+
+    const asleep = key === 'sleep';
+    const breath = Math.sin(time * (asleep ? 1.6 : 2.8));
+
+    // Blink every few seconds (eyes stay shut while asleep).
+    blinkIn -= dt;
+    if (blinkIn <= 0) { blink = 0.14; blinkIn = randFloat(2, 5); }
+    blink = Math.max(0, blink - dt);
+    const openness = blink > 0 && !asleep ? 0.08 : pose.eyes;
+    for (const eye of eyes) eye.scale.y = openness;
+
+    // Random ear twitches.
+    twitchIn -= dt;
+    if (twitchIn <= 0) { ears[Math.random() < 0.5 ? 0 : 1].twitch = 0.3; twitchIn = randFloat(1.5, 5); }
+    for (const ear of ears) {
+      ear.twitch = Math.max(0, ear.twitch - dt);
+      const flick = Math.sin((ear.twitch / 0.3) * Math.PI * 3) * (ear.twitch > 0 ? 0.3 : 0);
+      ear.bone.rotation.set(-pose.ears * 0.7 + flick, 0, -ear.side * (0.3 + pose.ears * 0.5) + flick * ear.side);
+    }
+
+    // Body.
+    const hop = Math.abs(Math.sin(time * 6)) * 0.12 * pose.bounce * (1 - moving);
+    const step = Math.sin(gaitPhase * TAU * 2) * 0.018 * moving;
+    hips.position.y = pose.height + hop + step;
+    hips.rotation.set(pose.pitch, pose.curl * -0.3, 0);
+    spine.rotation.y = pose.curl * 0.6;
+    chest.rotation.y = pose.curl * 0.6;
+    chestMesh.scale.setScalar(1 + breath * 0.022);
+
+    // Head and neck, with a slow look-around when idle.
+    const look = key === 'idle' ? (1 - moving) : 0;
+    const sniff = frame.sniffing ? Math.sin(time * 14) * 0.05 : 0;
+    const chew = frame.eating ? Math.abs(Math.sin(time * 11)) * 0.3 : 0;
+    neck.rotation.set(pose.neck, pose.curl * 0.8 + Math.sin(time * 0.43) * 0.22 * look, 0);
+    head.rotation.set(
+      pose.headPitch + sniff + breath * 0.015,
+      pose.headYaw + pose.curl * 0.5 + Math.sin(time * 0.67) * 0.28 * look,
+      pose.headRoll + Math.sin(time * 0.31) * 0.07 * look,
+    );
+    jaw.rotation.x = pose.jaw * (0.7 + 0.3 * Math.sin(time * 9)) + chew;
+
+    // Tail: the wag travels down the chain.
+    wagPhase += dt * pose.wagSpeed;
+    tail.forEach((b, i) => {
+      b.rotation.x = i ? pose.tail * 0.22 : pose.tail;
+      b.rotation.y = pose.tailCurl + Math.sin(wagPhase - i * 0.6) * pose.wag * (i ? 0.45 : 1);
+    });
+
+    // Legs. Walk cycle: a planted paw slides back (the body moves over it), then swings forward.
+    const DUTY = 0.65, STRIDE = 0.36, LIFT = 0.14;
+    gaitPhase = (gaitPhase + dt * GAIT_HZ * (moving > 0.01 ? 1 : 0)) % 1;
+    root.updateWorldMatrix(true, true);
+    for (const leg of legs) {
+      const u = (gaitPhase + leg.phase) % 1;
+      const swing = u < DUTY ? 0 : (u - DUTY) / (1 - DUTY);
+      const z = u < DUTY ? 0.5 - u / DUTY : -0.5 + swing;
+      target.set(
+        leg.side * 0.23,
+        PAW_HEIGHT + Math.sin(swing * Math.PI) * LIFT * moving,
+        leg.homeZ + (leg.front ? pose.frontReach : pose.rearReach) + z * STRIDE * moving,
+      );
+      solveLeg(leg);
+    }
+  }
+
+  return {
+    root,
+    update,
+    canWalk: true,
+    // Ground speed that matches the gait, so planted paws do not slide.
+    walkSpeed: 0.36 * GAIT_HZ / 0.65,
+    headPosition: (out) => head.getWorldPosition(out),
+    dispose: () => disposeTree(root),
+  };
+}
+function disposeTree(object) {
+  object.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    for (const m of [].concat(o.material)) {
+      for (const value of Object.values(m)) if (value?.isTexture) value.dispose();
+      m.dispose();
+    }
+    o.skeleton?.dispose();
+  });
+}
+
+// ============================================================ 5. GLB adapter
+// Clips are matched by name. Missing moods fall back to the idle clip.
+const CLIP_PATTERNS = {
+  idle: /idle|breath|stand/i,
+  happy: /happy|wag|jump|joy|play/i,
+  hungry: /hungry|sniff|beg/i,
+  sleep: /sleep|lie|lay|rest/i,
+  eating: /eat|feed|bite/i,
+  walk: /walk/i,
+};
+
+function createGltfRig(gltf) {
+  const model = gltf.scene;
+  const root = new THREE.Group();
+  root.add(model);
+
+  // Normalize: about 1.6 units tall, centred, feet on the floor. Assumes the model faces +Z.
+  model.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(model, true);
+  const size = box.getSize(new THREE.Vector3());
+  const scale = 1.6 / (size.y || 1);
+  const center = box.getCenter(new THREE.Vector3());
+  model.scale.multiplyScalar(scale);
+  model.position.sub(new THREE.Vector3(center.x, box.min.y, center.z).multiplyScalar(scale));
+
+  const blinkTargets = [];
+  let headBone = null;
+  model.traverse((o) => {
+    if (o.isBone && !headBone && /head/i.test(o.name)) headBone = o;
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    o.frustumCulled = false; // animated bounds can differ from the bind pose
+    for (const [name, index] of Object.entries(o.morphTargetDictionary || {})) {
+      if (/blink|eyes?_?close/i.test(name)) blinkTargets.push([o, index]);
+    }
+  });
+
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  for (const [key, pattern] of Object.entries(CLIP_PATTERNS)) {
+    const clip = gltf.animations.find((c) => pattern.test(c.name));
+    if (clip) actions[key] = mixer.clipAction(clip);
+  }
+  const fallback = actions.idle || (gltf.animations[0] && mixer.clipAction(gltf.animations[0]));
+
+  let current = null, blinkIn = 2, blink = 0;
+
+  return {
+    root,
+    canWalk: Boolean(actions.walk),
+    walkSpeed: 0.7,
+    update(dt, { state, moving, eating }) {
+      const wanted = (moving > 0.3 && actions.walk) || actions[eating ? 'eating' : state] || fallback;
+      if (wanted && wanted !== current) {
+        wanted.reset().fadeIn(0.35).play();
+        current?.fadeOut(0.35);
+        current = wanted;
+      }
+      mixer.update(dt);
+      blinkIn -= dt;
+      if (blinkIn <= 0) { blink = 0.14; blinkIn = randFloat(2, 5); }
+      blink = Math.max(0, blink - dt);
+      for (const [mesh, index] of blinkTargets) {
+        mesh.morphTargetInfluences[index] = state === 'sleep' || blink > 0 ? 1 : 0;
+      }
+    },
+    headPosition(out) {
+      return headBone ? headBone.getWorldPosition(out) : root.localToWorld(out.set(0, 1.4, 0));
+    },
+    dispose: () => { mixer.stopAllAction(); disposeTree(root); },
+  };
+}
+
+// ============================================================ 6. Needs and mood state machine
+// Values run 0..100. Rates are per second and sped up so changes show within a minute or two.
+const needs = { food: 70, energy: 90, joy: 60 };
+const addNeeds = (changes) => {
+  for (const [k, v] of Object.entries(changes)) needs[k] = clamp(needs[k] + v, 0, 100);
+};
+
+const mind = {
+  state: 'idle',
+  forced: '',        // set by the preview dropdown
+  happyFor: 0,       // seconds of happiness left after something nice
+  eatingFor: 0,
+  napping: false,
+
+  cheer(seconds) { this.happyFor = Math.max(this.happyFor, seconds); this.napping = false; },
+
+  update(dt) {
+    this.happyFor = Math.max(0, this.happyFor - dt);
+    this.eatingFor = Math.max(0, this.eatingFor - dt);
+
+    if (needs.energy < 15) this.napping = true;
+    if (needs.energy > 98) this.napping = false;
+
+    // Highest priority first.
+    this.state = this.forced
+      || (this.napping && 'sleep')
+      || (this.happyFor > 0 && 'happy')
+      || (needs.food < 30 && 'hungry')
+      || 'idle';
+
+    const asleep = this.state === 'sleep';
+    addNeeds({
+      food: -(asleep ? 0.12 : 0.35) * dt,
+      energy: (asleep ? 3 : -0.3) * dt,
+      joy: -(asleep ? 0 : 0.25) * dt,
+    });
+  },
+};
+
+// ============================================================ 7. Props and effects
+function prop(geometry, color) {
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.visible = false;
+  scene.add(mesh);
+  return mesh;
+}
+const bowl = prop(new THREE.CylinderGeometry(0.28, 0.2, 0.14, 32), 0xd9546a);
+const ballProp = prop(new THREE.SphereGeometry(0.14, 24, 16), 0xc8e64c);
+
+const heartTexture = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.font = '48px serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('❤️', 32, 36);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const hearts = [];
+function spawnHeart(at) {
+  if (hearts.length > 20) return;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTexture, transparent: true, depthWrite: false }));
+  sprite.position.copy(at).add(new THREE.Vector3(randFloat(-0.25, 0.25), 0.3, randFloat(-0.1, 0.1)));
+  sprite.scale.setScalar(0.22);
+  scene.add(sprite);
+  hearts.push({ sprite, age: 0 });
+}
+function updateHearts(dt) {
+  for (let i = hearts.length - 1; i >= 0; i--) {
+    const h = hearts[i];
+    h.age += dt;
+    h.sprite.position.y += dt * 0.6;
+    h.sprite.material.opacity = 1 - h.age / 1.4;
+    if (h.age > 1.4) {
+      scene.remove(h.sprite);
+      h.sprite.material.dispose();
+      hearts.splice(i, 1);
+    }
+  }
+}
+
+// ============================================================ 8. Behaviour (where the pet goes)
+let rig = null;
+let skeletonHelper = null;
+
+const mover = {
+  moving: 0,          // 0 standing .. 1 full walk
+  sniffing: false,
+  goal: null,         // THREE.Vector3 to walk to, or null
+  paceSide: 1,
+  pause: 0,
+  chasing: false,
+
+  reset() { this.goal = null; this.chasing = false; this.pause = 0; ballProp.visible = false; },
+
+  update(dt) {
+    const state = mind.state;
+    this.sniffing = false;
+
+    if (state === 'sleep' || mind.eatingFor > 0) {
+      this.goal = null;
+    } else if (this.chasing) {
+      this.goal = ballProp.position;
+    } else if (state === 'hungry') {
+      // Pace from side to side, stopping at each end to sniff.
+      this.pause -= dt;
+      this.sniffing = this.pause > 0;
+      this.goal = this.pause > 0 ? null : new THREE.Vector3(this.paceSide * 1.4, 0, 0.3);
+    } else {
+      this.goal = new THREE.Vector3(); // go home
+    }
+
+    const pos = rig.root.position;
+    let walking = 0;
+    let facing = null;
+    if (this.goal) {
+      const dx = this.goal.x - pos.x;
+      const dz = this.goal.z - pos.z;
+      const distance = Math.hypot(dx, dz);
+      // The pet stops short of the ball so that its nose reaches it, not its belly.
+      const arrive = this.chasing ? 0.95 : 0.06;
+      if (distance > arrive) {
+        facing = Math.atan2(dx, dz);
+        const aligned = Math.abs(angleDelta(rig.root.rotation.y, facing)) < 0.8;
+        walking = aligned ? 1 : 0.35; // turn on the spot before striding off
+        if (rig.canWalk && aligned) {
+          const step = Math.min(distance - arrive, rig.walkSpeed * (this.chasing ? 1.8 : 1) * dt);
+          pos.x += (dx / distance) * step;
+          pos.z += (dz / distance) * step;
+        } else if (!rig.canWalk) {
+          walking = 0;
+        }
+      } else if (this.chasing) {
+        this.chasing = false;
+        ballProp.visible = false;
+        mind.cheer(5);
+        say('Got it!');
+      } else if (state === 'hungry') {
+        this.paceSide *= -1;
+        this.pause = 2.2;
+      }
+    }
+    // Standing still and awake: turn back towards the front.
+    if (facing === null && state !== 'sleep' && mind.eatingFor <= 0 && state !== 'hungry') facing = 0;
+    if (facing !== null) rig.root.rotation.y += angleDelta(rig.root.rotation.y, facing) * (1 - Math.exp(-6 * dt));
+
+    this.moving = damp(this.moving, walking, 8, dt);
+  },
+};
+
+// ============================================================ 9. Actions and input
+let messageTimer;
+function say(text) {
+  $('message').textContent = text;
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => { $('message').textContent = ''; }, 4000);
+}
+
+/** A user action ends any mood preview, so the reaction is visible. */
+function leavePreview() { mind.forced = $('force').value = ''; }
+
+const ACTIONS = {
+  feed() {
+    if (mind.eatingFor > 0) return;
+    if (needs.food > 92) return say('Too full to eat.');
+    leavePreview();
+    mover.reset();
+    mind.napping = false;
+    mind.eatingFor = 3;
+    mind.cheer(7); // the last few seconds show as happiness after the meal
+    addNeeds({ food: 30, energy: 6, joy: 6 });
+    bowl.position.set(0, 0.07, 0.92).applyAxisAngle(THREE.Object3D.DEFAULT_UP, rig.root.rotation.y).add(rig.root.position);
+    bowl.position.y = 0.07;
+    say('Munch munch.');
+  },
+  pet() {
+    leavePreview();
+    mind.cheer(4);
+    addNeeds({ joy: 8 });
+    const head = rig.headPosition(new THREE.Vector3());
+    for (let i = 0; i < 3; i++) spawnHeart(head);
+    say('That feels nice.');
+  },
+  play() {
+    if (mover.chasing || mind.eatingFor > 0) return;
+    if (needs.energy < 15) return say('Too tired to play. Let it sleep.');
+    leavePreview();
+    mover.reset();
+    mind.cheer(6);
+    addNeeds({ joy: 20, energy: -12, food: -5 });
+    const angle = randFloat(-1.3, 1.3);
+    ballProp.position.set(Math.sin(angle) * 2.2, 0.14, Math.cos(angle) * 1.6);
+    ballProp.visible = true;
+    mover.chasing = rig.canWalk;
+    say(rig.canWalk ? 'Fetch!' : 'This model has no walk clip, so it just cheers.');
+  },
+  sleep() {
+    leavePreview();
+    if (mind.napping) {
+      mind.napping = false;
+      return say('Good morning.');
+    }
+    mover.reset();
+    mind.happyFor = 0;
+    mind.eatingFor = 0;
+    mind.napping = true;
+    say('Settling down. Press Sleep again to wake it.');
+  },
+};
+for (const button of document.querySelectorAll('[data-action]')) {
+  button.addEventListener('click', () => ACTIONS[button.dataset.action]());
+}
+$('force').addEventListener('change', (e) => { mover.reset(); mind.eatingFor = 0; mind.forced = e.target.value; });
+
+/** Press on the pet and stroke it. A press elsewhere is left to the camera. */
+function createPettingInput(element) {
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let id = null, lastX = 0, lastY = 0, stroke = 0;
+
+  const hit = (e) => {
+    if (!rig) return null;
+    pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    return raycaster.intersectObject(rig.root, true).find((i) => i.object.isMesh) || null;
+  };
+  const reward = (point) => {
+    leavePreview();
+    mind.cheer(3);
+    addNeeds({ joy: 3 });
+    spawnHeart(point);
+  };
+
+  element.addEventListener('pointerdown', (e) => {
+    const touched = e.isPrimary && e.button === 0 && hit(e);
+    if (!touched) return;
+    id = e.pointerId;
+    [lastX, lastY, stroke] = [e.clientX, e.clientY, 0];
+    controls.enabled = false;
+    element.setPointerCapture(id);
+    reward(touched.point);
+    say('Keep stroking.');
+  }, { capture: true });
+
+  element.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id) {
+      if (e.pointerType === 'mouse' && id === null) element.style.cursor = hit(e) ? 'grab' : '';
+      return;
+    }
+    element.style.cursor = 'grabbing';
+    stroke += Math.hypot(e.clientX - lastX, e.clientY - lastY);
+    [lastX, lastY] = [e.clientX, e.clientY];
+    const touched = stroke > 60 && hit(e);
+    if (touched) { stroke = 0; reward(touched.point); }
+  });
+
+  const release = (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    element.style.cursor = '';
+    controls.enabled = true;
+  };
+  element.addEventListener('pointerup', release);
+  element.addEventListener('pointercancel', release);
+  return { get active() { return id !== null; } };
+}
+
+// ============================================================ 10. Model and environment loading
+function setRig(next) {
+  if (rig) { scene.remove(rig.root); rig.dispose(); }
+  if (skeletonHelper) { scene.remove(skeletonHelper); skeletonHelper.dispose(); }
+  rig = next;
+  scene.add(rig.root);
+  rig.root.updateWorldMatrix(true, true);
+  skeletonHelper = new THREE.SkeletonHelper(rig.root);
+  skeletonHelper.visible = $('skeletonBtn').getAttribute('aria-pressed') === 'true';
+  skeletonHelper.material.depthTest = false; // draw bones over the body
+  skeletonHelper.renderOrder = 10;
+  scene.add(skeletonHelper);
+  mover.reset();
+}
+
+/** The GLTFLoader hook. Accepts a URL (also via ?model=path.glb when served over HTTP). */
+async function loadModel(url, label = url) {
+  try {
+    const gltf = await new GLTFLoader().loadAsync(url);
+    setRig(createGltfRig(gltf));
+    say(`Loaded ${label}. Clips: ${gltf.animations.map((c) => c.name).join(', ') || 'none'}.`);
+  } catch (error) {
+    console.warn(error);
+    say(`Could not load ${label}. The current model stays.`);
+  }
+}
+
+/** Read a picked or dropped file through a temporary URL. */
+async function openFile(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    if (/\.hdr$/i.test(file.name)) {
+      const texture = await new HDRLoader().loadAsync(url);
+      scene.environment.dispose();
+      scene.environment = pmrem.fromEquirectangular(texture).texture;
+      texture.dispose();
+      say(`Lighting from ${file.name}.`);
+    } else {
+      await loadModel(url, file.name);
+    }
+  } catch (error) {
+    console.warn(error);
+    say(`Could not load ${file.name}.`);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+for (const input of [$('modelFile'), $('hdrFile')]) {
+  input.addEventListener('change', () => input.files[0] && openFile(input.files[0]));
+}
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (file) openFile(file);
+});
+
+// ============================================================ 11. HUD
+const toggle = (button, apply) => button.addEventListener('click', () => {
+  const on = button.getAttribute('aria-pressed') !== 'true';
+  button.setAttribute('aria-pressed', on);
+  apply(on);
+});
+toggle($('skeletonBtn'), (on) => { skeletonHelper.visible = on; });
+toggle($('fpsBtn'), (on) => { $('fps').hidden = !on; });
+
+const bars = Object.keys(needs).map((key) => {
+  $('bars').insertAdjacentHTML('beforeend',
+    `<div class="bar"><span>${key[0].toUpperCase() + key.slice(1)}</span><i><b></b></i><span></span></div>`);
+  const row = $('bars').lastElementChild;
+  return { key, fill: row.querySelector('b'), value: row.lastElementChild };
+});
+
+let frames = 0, elapsed = 0;
+function updateHud(dt) {
+  frames++;
+  elapsed += dt;
+  if (elapsed < 0.25) return;
+  if (!$('fps').hidden) {
+    const { calls, triangles } = renderer.info.render;
+    $('fps').textContent = `${Math.round(frames / elapsed)} fps · ${calls} draws · ${Math.round(triangles / 1000)}k tris`;
+  }
+  frames = elapsed = 0;
+  for (const bar of bars) {
+    bar.fill.style.width = `${needs[bar.key]}%`;
+    bar.value.textContent = Math.round(needs[bar.key]);
+  }
+  const name = mind.eatingFor > 0 ? 'eating' : mind.state;
+  $('stateName').textContent = name[0].toUpperCase() + name.slice(1);
+}
+
+// ============================================================ 12. Main loop
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 0.8 ? 46 : 32; // keep the pet in frame on tall phone screens
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+dispatchEvent(new Event('resize'));
+
+setRig(createPlaceholderRig());
+const modelUrl = new URLSearchParams(location.search).get('model');
+if (modelUrl) loadModel(modelUrl);
+
+const timer = new THREE.Timer();
+let time = 0;
+const focus = new THREE.Vector3();
+renderer.setAnimationLoop((now) => {
+  timer.update(now);
+  const real = timer.getDelta();
+  const dt = Math.min(real, 0.05); // a background tab must not teleport the pet
+  time += dt;
+
+  mind.update(dt);
+  mover.update(dt);
+  bowl.visible = mind.eatingFor > 0;
+  rig.update(dt, {
+    state: mind.state, time, moving: mover.moving, sniffing: mover.sniffing, eating: mind.eatingFor > 0,
+  });
+  updateHearts(dt);
+
+  // The camera follows the pet gently. It holds still during a stroke.
+  if (!petting.active) {
+    focus.set(rig.root.position.x * 0.6, 0.8, rig.root.position.z * 0.6).sub(controls.target)
+      .multiplyScalar(1 - Math.exp(-2 * dt));
+    controls.target.add(focus);
+    camera.position.add(focus);
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  updateHud(real);
+});
+
+// For debugging from the console and for automated checks.
+window.petViewer = { needs, mind, mover, ACTIONS, camera, scene, get rig() { return rig; } };
+</script>
+</body>
+</html>

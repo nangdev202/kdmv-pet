@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "node serve.mjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,6 @@
+{
+    "name": "KdmvPets.Pet.Editor",
+    "rootNamespace": "KdmvPets.Pet.Editor",
+    "references": [],
+    "includePlatforms": [ "Editor" ]
+}

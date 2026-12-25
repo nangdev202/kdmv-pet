@@ -1,0 +1,15 @@
+{
+    "name": "KdmvPets.DesktopWindow",
+    "rootNamespace": "KdmvPets.Desktop",
+    "references": [
+        "UnityEngine.UI",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.HighDefinition.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "versionDefines": [
+        { "name": "com.unity.render-pipelines.universal", "expression": "", "define": "PET_URP" },
+        { "name": "com.unity.render-pipelines.high-definition", "expression": "", "define": "PET_HDRP" }
+    ],
+    "autoReferenced": true
+}
