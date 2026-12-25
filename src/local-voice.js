@@ -66,8 +66,8 @@ async function warm(language) {
 }
 
 // Returns WAV bytes of Khmer speech.
-async function speak(text) {
-  const res = await post('/speak', 'application/json', JSON.stringify({ text }));
+async function speak(text, speed = 1) {
+  const res = await post('/speak', 'application/json', JSON.stringify({ text, speed }));
   return new Uint8Array(await res.arrayBuffer());
 }
 

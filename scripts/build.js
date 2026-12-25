@@ -35,6 +35,9 @@ if (mac) {
   set('CFBundleName', 'KdmvPets');
   set('CFBundleDisplayName', 'KdmvPets');
   set('CFBundleIdentifier', 'com.kdmv.pets');
+  // Otherwise Finder shows Electron's version.
+  set('CFBundleShortVersionString', pkg.version);
+  set('CFBundleVersion', pkg.version);
   set('NSMicrophoneUsageDescription', 'KdmvPets listens when you talk to your pet.');
   // Changing the app breaks Electron's signature. This signs it locally (not notarised).
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', out]);

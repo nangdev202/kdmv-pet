@@ -6,7 +6,7 @@ Mochi is a desktop pet for Windows. Keep Mochi company while you work, set a foc
 
 ### Install on Windows
 
-Quit any running copy from the tray, then open `KdmvPets-Setup-0.2.0-x64.exe`. Setup installs for your Windows account and adds a Start menu shortcut. To uninstall, open Settings > Apps > Installed apps.
+Quit any running copy from the tray, then open `KdmvPets-Setup-1.0.5-x64.exe`. Setup installs for your Windows account and adds a Start menu shortcut. To uninstall, open Settings > Apps > Installed apps.
 
 ### Run a portable build
 

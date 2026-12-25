@@ -82,6 +82,7 @@ const voiceIO = (() => {
     return new Promise((resolve) => {
       const url = URL.createObjectURL(new Blob([bytes], { type }));
       const audio = new Audio(url);
+      audio.preservesPitch = false; // so that the rate also gives the voice its character
       audio.playbackRate = rate;
       const finish = () => {
         audio.pause();
@@ -97,11 +98,13 @@ const voiceIO = (() => {
   }
 
   // The voice built into the system.
-  function speakLocal(text, rate = 1) {
+  function speakLocal(text, { rate = 1, pitch = 1.4, voice = '' } = {}) {
     stopPlaying();
     return new Promise((resolve) => {
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.pitch = 1.4;
+      utterance.pitch = pitch;
+      const chosen = speechSynthesis.getVoices().find((v) => v.name === voice);
+      if (chosen) utterance.voice = chosen;
       utterance.rate = rate;
       utterance.onend = resolve;
       utterance.onerror = resolve;

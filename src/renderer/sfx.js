@@ -69,8 +69,13 @@ const sfx = (() => {
 
   // New skills borrow the closest existing sound.
   Object.assign(SOUNDS, {
+    giggle: [0, 0.1, 0.2, 0.34, 0.44].map((at, i) => [at, 0.07, 1000 + (i % 2) * 180, 1250, 'sine', 0.11]),
+    whistle: [[0, 0.35, 900, 1900, 'sine', 0.11], [0.45, 0.6, 1800, 1000, 'sine', 0.11, 7]],
+    angry: [0, 0.3, 0.6].map((at) => [at, 0.25, 160, 90, 'sawtooth', 0.14, 30]),
+    hug: melody([659, 784, 1047, 1319], 0.16, 0.4, 'sine'),
+    hiccup: [0, 1.1, 2.3].map((at) => [at, 0.09, 350, 900, 'square', 0.09]),
     fly: SOUNDS.butterfly, swim: SOUNDS.water, splash: SOUNDS.water, hop: SOUNDS.jumping, roll: SOUNDS.spinning,
-    flip: SOUNDS.spinning, sing: SOUNDS.dancing, magic: SOUNDS.butterfly, dig: SOUNDS.eat, hide: SOUNDS.shy,
+    flip: SOUNDS.spinning, magic: SOUNDS.butterfly, dig: SOUNDS.eat, hide: SOUNDS.shy,
     roar: [[0, 0.7, 180, 70, 'sawtooth', 0.16, 24]], fire: [[0, 1, 140, 420, 'sawtooth', 0.12, 30]],
     kiss: SOUNDS.pet, sneeze: [[0, 0.3, 300, 700, 'triangle', 0.12], [0.35, 0.18, 900, 150, 'square', 0.09]],
     balloon: SOUNDS.stretching, skate: SOUNDS.spinning, read: SOUNDS.curious, guitar: SOUNDS.dancing,
@@ -92,5 +97,19 @@ const sfx = (() => {
     schedule(shared, name);
   }
 
-  return { play, schedule, names: Object.keys(SOUNDS), enable: (on) => { enabled = on; } };
+  // A song plays on a context of its own, so that closing it stops the song at once.
+  let stage;
+  function hum(notes) {
+    quiet();
+    if (!enabled) return;
+    stage = new AudioContext();
+    SOUNDS.song = notes.map(([at, length, pitch]) => [at, length, pitch, pitch, 'triangle', 0.15, 6]);
+    schedule(stage, 'song', 1);
+  }
+  function quiet() {
+    stage?.close();
+    stage = null;
+  }
+
+  return { play, hum, quiet, schedule, names: Object.keys(SOUNDS), enable: (on) => { enabled = on; } };
 })();

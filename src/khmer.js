@@ -5,6 +5,7 @@ const MEALS = { lunch: 'បាយថ្ងៃត្រង់', dinner: 'បា�
 const HELLO = { 'Still up?': 'មិនទាន់គេងទេឬ?', 'Good morning!': 'អរុណសួស្តី!', 'Good afternoon!': 'ទិវាសួស្តី!', 'Good evening!': 'សាយណ្ហសួស្តី!' };
 
 const LINES = [
+  [/^🕘 It's (\d+) o'clock\.$/, (hour) => `🕘 ឥឡូវនេះម៉ោង ${hour} ហើយ។`],
   [/^🧹 I freed ([\d.]+) GB/, (size) => `🧹 ខ្ញុំបានបញ្ចេញអង្គចងចាំ ${size} GB ហើយ។`],
   [/^🧹 My AI model was not/, () => '🧹 មិនមានអ្វីត្រូវសម្អាតច្រើនទេ។'],
   [/^🔥 (.+?) has been using a lot of CPU/, (name) => `🔥 ${name} កំពុងប្រើ CPU ច្រើន។ បើមិនប្រើទេ សូមបិទវា។`],

@@ -1,0 +1,13 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { SONGS, CHRISTMAS, arrange } = require('../src/renderer/songs');
+
+test('every song has words and notes that can be played', () => {
+  for (const id of Object.keys(SONGS)) {
+    const { words, notes, seconds } = arrange(id);
+    assert.ok(words.length && seconds > 4 && seconds < 30, id);
+    for (const [at, length, pitch] of notes) assert.ok(at >= 0 && length > 0 && pitch > 0, id);
+    assert.ok(words.every(([, text]) => text), id);
+  }
+  assert.ok(CHRISTMAS.length >= 5);
+});

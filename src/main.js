@@ -13,7 +13,8 @@ const { createMonitor } = require('./alerts');
 const extras = require('./extras');
 const usage = require('./usage');
 const scan = require('./scan');
-const { SKILLS, PET_SKILLS } = require('./renderer/skills');
+const { SKILLS, PET_SKILLS, FEELINGS } = require('./renderer/skills');
+const { SONGS } = require('./renderer/songs');
 const khmer = require('./khmer');
 const { glide, fly, ACTIVITY } = require('./motion');
 
@@ -75,17 +76,29 @@ let data = {
   language: 'km-KH', // what you speak into the microphone
   replyIn: 'km', // the language of replies: 'km', 'en' or 'auto' to match yours
   voiceRate: 1,
+  voiceStyle: 'normal',
+  englishVoice: '', // a system voice by name; '' is the default
+  hourlyChime: false,
+  singEvery: 0, // minutes between songs it sings by itself; 0 is never
+  effect: 'sparkles',
   fullChat: false, // show the meters and shortcut rows in the chat, not only the input
   wakeWord: false, // keep the microphone open for "Hey <name>"
   stats: brain.freshStats(),
   reminders: [],
   savedAt: Date.now(),
 };
+// How much higher or lower each voice style sounds.
+const VOICE_STYLES = { normal: 1, cute: 1.18, chipmunk: 1.35, deep: 0.82 };
 // What the settings form in the chat may change, and to which values.
 const SETTINGS = {
   replyIn: ['km', 'en', 'auto'],
   language: ['km-KH', 'en-US', ''],
   voiceRate: [0.85, 1, 1.2],
+  voiceStyle: Object.keys(VOICE_STYLES),
+  englishVoice: null, // any voice name the window found
+  hourlyChime: [true, false],
+  singEvery: [0, 5, 10, 30],
+  effect: ['none', 'sparkles', 'hearts', 'notes', 'bubbles', 'fire', 'stars', 'electric', 'rainbow'],
   speakReplies: [true, false],
   wakeWord: [true, false],
   mealReminders: [true, false],
@@ -115,6 +128,8 @@ let busy = false;
 
 // Window position is tracked here: reading it back from Windows drifts on scaled displays.
 const pos = { x: 0, y: 0 };
+// A window position. Math.round gives -0 just above zero, which Electron rejects with an error.
+const whole = (n) => Math.round(n) || 0;
 let drag = null;
 let velocity = { x: 0, y: 0 }; // while flying
 let dragTrail = []; // recent cursor places, to tell how hard it was thrown
@@ -157,6 +172,7 @@ const sendState = () => send('state', {
   threeD: data.threeD,
   activity: data.activity,
   theme: data.theme,
+  effect: data.effect,
   accessory: extras.outfit(data.accessory, new Date(), data.festive),
   sleeping,
   weather: extras.weatherFor(data.weather, new Date()),
@@ -319,8 +335,16 @@ function showBrief() {
 }
 
 const env = {
-  perform(skill) {
+  perform(skill, song) {
     const mine = PET_SKILLS[data.kind];
+    if (skill === 'sing' && (song === 'christmas' || Object.hasOwn(SONGS, song))) {
+      setTimeout(() => trick(`sing:${song}`, true), 1500);
+      return `Singing: ${song}.`;
+    }
+    if (Object.hasOwn(FEELINGS, skill)) {
+      setTimeout(() => trick(skill, true), 1500);
+      return `Doing it: ${skill}.`;
+    }
     if (!mine.includes(skill)) return `Error: a ${data.kind} cannot do that. Your skills: ${mine.join(', ')}.`;
     setTimeout(() => trick(skill), 1500); // after the reply, so the face does not cover it
     return `Doing it: ${skill}.`;
@@ -420,12 +444,12 @@ function applySize() {
   HEIGHT = Math.round(BASE_HEIGHT * size);
   pos.x = centre - WIDTH / 2;
   pos.y = bottom - HEIGHT;
-  if (data.perch) data.perch = { x: Math.round(pos.x), y: Math.round(pos.y) };
+  if (data.perch) data.perch = { x: whole(pos.x), y: whole(pos.y) };
   walkTarget = null;
   win.webContents.setZoomFactor(size);
   // place() only moves, so the new size is set here.
-  placed = `${Math.round(pos.x)},${Math.round(pos.y)}`;
-  win.setBounds({ x: Math.round(pos.x), y: Math.round(pos.y), width: WIDTH, height: HEIGHT });
+  placed = `${whole(pos.x)},${whole(pos.y)}`;
+  win.setBounds({ x: whole(pos.x), y: whole(pos.y), width: WIDTH, height: HEIGHT });
 }
 
 function openChat() {
@@ -644,12 +668,12 @@ function ground(area = floorArea()) {
 
 function place() {
   // Only move the window when it would land on a different pixel.
-  const spot = `${Math.round(pos.x)},${Math.round(pos.y)}`;
+  const spot = `${whole(pos.x)},${whole(pos.y)}`;
   if (spot === placed) return;
   placed = spot;
   // Moving without resizing is smoother on a Mac. Windows drifts in size that way on scaled screens.
-  if (process.platform === 'darwin') win.setPosition(Math.round(pos.x), Math.round(pos.y));
-  else win.setBounds({ x: Math.round(pos.x), y: Math.round(pos.y), width: WIDTH, height: HEIGHT });
+  if (process.platform === 'darwin') win.setPosition(whole(pos.x), whole(pos.y));
+  else win.setBounds({ x: whole(pos.x), y: whole(pos.y), width: WIDTH, height: HEIGHT });
 }
 
 function frame() {
@@ -771,12 +795,19 @@ function trick(name, free = false) {
 // Shows its skills one after another, in order, while nothing else is going on.
 let skillAt = Date.now();
 let skillNext = 0;
+let songAt = Date.now();
 function autoSkill() {
   const idle = !sleeping && !chatOpen && !busy && !drag && !focus && !flight && !data.quiet && win.isVisible();
+  if (data.singEvery && idle && Date.now() - songAt >= data.singEvery * 60000) {
+    songAt = skillAt = Date.now(); // a skill would cut into the song
+    return trick('sing', true);
+  }
   if (!data.skillEvery || !idle || Date.now() - skillAt < data.skillEvery * 60000) return;
   skillAt = Date.now();
   const skills = PET_SKILLS[data.kind];
-  trick(skills[skillNext++ % skills.length], true); // costs no energy
+  let skill = skills[skillNext++ % skills.length];
+  if (skill === 'sing' && data.singEvery) skill = skills[skillNext++ % skills.length];
+  trick(skill, true); // costs no energy
 }
 
 // Flies in an arc across the screen and lands again.
@@ -980,6 +1011,10 @@ function everySecond() {
 }
 
 function everyMinute() {
+  const now = new Date();
+  if (data.hourlyChime && now.getMinutes() === 0 && !data.quiet && !focus && !sleeping) {
+    announce(`🕘 It's ${now.getHours() % 12 || 12} o'clock.`, true);
+  }
   data.stats = brain.tick(data.stats, 1, sleeping);
   sendState();
   save();
@@ -1031,6 +1066,7 @@ function menu() {
     },
     { label: 'Pet', submenu: choices('kind', Object.fromEntries(require('./renderer/pets').map(([id, icon, name]) => [id, `${icon} ${name}`]))) },
     { label: 'Colour', submenu: choices('theme', { mint: 'Mint', sakura: 'Sakura pink', sky: 'Sky blue', honey: 'Honey', grape: 'Grape', peach: 'Peach', cloud: 'Cloud', custom: 'My own colour' }) },
+    { label: 'Effect', submenu: choices('effect', { none: 'None', sparkles: '✨ Sparkles', hearts: '💗 Hearts', notes: '🎵 Music notes', bubbles: '🫧 Bubbles', fire: '🔥 Fire', stars: '⭐ Orbiting stars', electric: '⚡ Electric', rainbow: '🌈 Rainbow ring' }) },
     {
       label: 'Accessory (3D)',
       submenu: [
@@ -1109,12 +1145,35 @@ function menu() {
       },
       {
         label: 'Do a trick',
-        submenu: Object.entries({ running: 'Run', dancing: 'Dance', jumping: 'Jump', spinning: 'Spin', wink: 'Wink and wave', stretching: 'Stretch', yawning: 'Yawn', butterfly: 'Call a butterfly', shy: 'Be shy', crying: 'Cry', dizzy: 'Get dizzy', proud: 'Be proud', laughing: 'Laugh', scared: 'Get scared', confused: 'Be confused', bored: 'Be bored', celebrating: 'Celebrate' })
+        submenu: Object.entries({ running: 'Run', dancing: 'Dance', jumping: 'Jump', spinning: 'Spin', wink: 'Wink and wave', stretching: 'Stretch', butterfly: 'Call a butterfly', dizzy: 'Get dizzy' })
           .map(([name, label]) => ({ label, click: () => trick(name) })),
       },
       { label: 'Log a glass of water', click: () => care('water') },
       { label: sleeping ? 'Wake up' : 'Sleep', click: () => setSleeping(!sleeping) },
     ]),
+    group('Feelings', Object.entries(FEELINGS).filter(([name]) => name !== 'sing').map(([name, [label]]) => ({ label, click: () => trick(name, true) }))),
+    group('Sing', [
+      { label: '🎅 All the Christmas songs', click: () => trick('sing:christmas', true) },
+      // Christmas songs first, then the rest.
+      ...[true, false].flatMap((christmas) => [
+        { type: 'separator' },
+        ...Object.entries(SONGS).filter(([, song]) => song[2] === christmas)
+          .map(([id, [label]]) => ({ label, click: () => trick(`sing:${id}`, true) })),
+      ]),
+      { type: 'separator' },
+      {
+        label: 'Sing by itself',
+        submenu: Object.entries({ 0: 'Off', 5: 'Every 5 minutes', 10: 'Every 10 minutes', 30: 'Every 30 minutes' })
+          .map(([every, label]) => ({ label, type: 'radio', checked: data.singEvery === Number(every), click: () => { data.singEvery = Number(every); songAt = Date.now(); save(); sendState(); } })),
+      },
+      { label: 'Stop singing', click: () => send('react', 'sing:stop') },
+    ]),
+    group('Fun', Object.entries({
+      'Tell me a joke': 'Tell me a short, kind joke.',
+      'Fun fact': 'Tell me one surprising fun fact in two sentences.',
+      'Short story': 'Tell me a very short bedtime story about yourself, under six sentences.',
+      'Riddle': 'Give me an easy riddle. Do not say the answer until I guess.',
+    }).map(([label, prompt]) => ({ label, click: () => { openChat(); send('ask', prompt); } }))),
     group('Helpers', [
       { label: 'Brief me', click: showBrief },
       { label: stopwatch ? 'Stop stopwatch' : 'Start stopwatch', click: toggleStopwatch },
@@ -1141,6 +1200,7 @@ function menu() {
     },
     { label: `Hide or show ${data.petName}`, accelerator: HIDE_SHORTCUT, click: toggleHidden },
     { label: 'Quit', click: () => app.quit() },
+    { label: `KdmvPets ${app.getVersion()}`, enabled: false },
   ]);
 }
 async function refreshModels() {
@@ -1262,7 +1322,8 @@ ipcMain.on('battery', (_event, value) => {
   battery = { level: Math.round(Number(value.level) * 100), charging: Boolean(value.charging) };
 });
 ipcMain.on('set-setting', (_event, key, value) => {
-  if (!Object.hasOwn(SETTINGS, key) || !SETTINGS[key].includes(value)) return;
+  if (!Object.hasOwn(SETTINGS, key)) return;
+  if (SETTINGS[key] ? !SETTINGS[key].includes(value) : typeof value !== 'string' || value.length > 100) return;
   data[key] = value;
   if (key === 'stayPut' && !value) data.perch = null; // back to the bottom
   save();
@@ -1336,7 +1397,7 @@ ipcMain.on('drag', (_event, on) => {
       // Set down gently, it stays there. Flicked, or left near the bottom, it goes to the floor.
       const area = floorArea();
       const high = area.y + area.height - HEIGHT - pos.y > 40;
-      data.perch = data.stayPut && !tossed && high ? { x: Math.round(pos.x), y: Math.round(pos.y) } : null;
+      data.perch = data.stayPut && !tossed && high ? { x: whole(pos.x), y: whole(pos.y) } : null;
       save();
     }
     drag = null;
@@ -1470,9 +1531,9 @@ ipcMain.on('add-task', (_event, text) => {
 });
 
 // Returns {audio} from VoxCPM2, {local: text} for the system voice, or nothing.
-ipcMain.handle('speak', async (_event, text) => {
+ipcMain.handle('speak', async (_event, text, trying) => {
   const clean = speech.speakable(text);
-  if (!data.speakReplies || !clean) return {};
+  if ((!data.speakReplies && !trying) || !clean) return {};
   if (data.engine === 'voxcpm') {
     try {
       return { audio: await voxcpm.speak(clean), type: 'audio/wav' };
@@ -1483,10 +1544,12 @@ ipcMain.handle('speak', async (_event, text) => {
   }
   // The system voice cannot read Khmer, so the local Khmer voice does.
   const rate = data.voiceRate;
-  if (!speech.hasKhmer(clean)) return { local: clean, rate };
+  const style = VOICE_STYLES[data.voiceStyle] || 1;
+  if (!speech.hasKhmer(clean)) return { local: clean, rate, pitch: Math.min(2, 1.4 * style ** 2), voice: data.englishVoice };
   if (!localVoice.installed()) return {};
   try {
-    return { audio: await localVoice.speak(khmer.sayNumbers(clean)), type: 'audio/wav', rate };
+    // Playing faster or slower changes the pitch, so it is spoken at the speed that cancels that out.
+    return { audio: await localVoice.speak(khmer.sayNumbers(clean), rate / style), type: 'audio/wav', rate: style };
   } catch (error) {
     console.warn(error.message);
     return { error: error.message };
@@ -1553,8 +1616,8 @@ function createWindow() {
   if (data.perch) Object.assign(pos, data.perch); // where it was left last time
 
   win = new BrowserWindow({
-    x: Math.round(pos.x),
-    y: Math.round(pos.y),
+    x: whole(pos.x),
+    y: whole(pos.y),
     width: WIDTH,
     height: HEIGHT,
     enableLargerThanScreen: true, // lets it be left near the top

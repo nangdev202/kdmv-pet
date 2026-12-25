@@ -53,7 +53,7 @@ def transcribe(data, language):
     return hear(samples, language)
 
 
-def speak(text):
+def speak(text, speed=1.0):
     global voice
     import torch
     from transformers import AutoTokenizer, VitsModel
@@ -61,6 +61,7 @@ def speak(text):
     if voice is None:
         voice = (AutoTokenizer.from_pretrained(KHMER), VitsModel.from_pretrained(KHMER))
     tokenizer, model = voice
+    model.speaking_rate = min(2.0, max(0.5, speed))
     inputs = tokenizer(text[:600], return_tensors="pt")
     with torch.no_grad():
         wav = model(**inputs).waveform[0].numpy()
@@ -88,7 +89,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/transcribe":
                 kind, reply = "application/json", json.dumps({"text": transcribe(body, language)}).encode()
             else:
-                kind, reply = "audio/wav", speak(str(json.loads(body)["text"]))
+                request = json.loads(body)
+                kind, reply = "audio/wav", speak(str(request["text"]), float(request.get("speed", 1)))
         except Exception as error:
             print(f"speech failed: {error!r}", file=sys.stderr, flush=True)
             self.send_error(500)

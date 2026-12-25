@@ -325,3 +325,7 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #settingsform select { width: 160px; height: 32px; padding: 0 8px; border: none; border-radius: 10px; background: var(--field); color: inherit; font: inherit; }
 #settingsform input { accent-color: var(--accent); }
 #panel.settings > :not(#settingsform) { display: none; }
+#settingsform { max-height: 360px; overflow-y: auto; }
+#settingsform > * { flex: none; }
+#creature { position: relative; }
+#effects { position: absolute; left: 50%; bottom: 0; width: 220px; height: 200px; margin-left: -110px; pointer-events: none; }

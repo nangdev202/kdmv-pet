@@ -2,7 +2,8 @@
 // this list: there is deliberately no "run any command" tool.
 
 const os = require('node:os');
-const { SKILLS } = require('./renderer/skills');
+const { SKILLS, FEELINGS } = require('./renderer/skills');
+const { SONGS } = require('./renderer/songs');
 const { usedMemory } = require('./usage');
 
 // name -> [program, ...args] or a Windows URI
@@ -114,8 +115,8 @@ const definitions = [
   },
   {
     name: 'do_skill',
-    description: 'Perform one of your own pet skills when the user asks, such as fly, run, swim, roll, sing or dance.',
-    parameters: { type: 'object', properties: { skill: { type: 'string', enum: Object.keys(SKILLS) } }, required: ['skill'] },
+    description: 'Perform one of your own pet skills when the user asks, such as fly, run, swim, roll or dance, or show a feeling such as laughing, crying, singing a song (sing), angry or hug.',
+    parameters: { type: 'object', properties: { skill: { type: 'string', enum: [...new Set([...Object.keys(SKILLS), ...Object.keys(FEELINGS)])] }, song: { type: 'string', enum: ['christmas', ...Object.keys(SONGS)], description: 'Which song, when the skill is sing. christmas means all the Christmas songs.' } }, required: ['skill'] },
   },
   {
     name: 'scan_mac',
@@ -194,7 +195,7 @@ async function run(name, args, env) {
   }
   if (name === 'pc_status') return env.status();
   if (name === 'scan_mac') return env.scan();
-  if (name === 'do_skill') return env.perform(String(args.skill));
+  if (name === 'do_skill') return env.perform(String(args.skill), args.song && String(args.song));
   if (name === 'free_memory') {
     // Unloading now would only reload the model for the reply, so do it just after.
     setTimeout(() => env.freeMemory(), 15000);

@@ -45,7 +45,7 @@ const FLAT = {
   yawning: 'sleepy', crying: 'sad', dizzy: 'surprised', shy: 'love', curious: 'surprised', butterfly: 'happy', ball: 'happy',
   proud: 'happy', laughing: 'happy', celebrating: 'happy', scared: 'surprised', confused: 'surprised', bored: 'sleepy',
   fly: 'happy', swim: 'happy', hop: 'happy', roll: 'happy', flip: 'happy', sing: 'happy', magic: 'happy', splash: 'happy',
-  roar: 'angry', fire: 'angry', dig: 'happy', hide: 'sleepy',
+  roar: 'angry', fire: 'angry', dig: 'happy', hide: 'sleepy', giggle: 'happy', whistle: 'happy', hiccup: 'surprised', hug: 'love',
 };
 let press = null; // pointer is down on the pet
 let landing = false;
@@ -150,16 +150,16 @@ function hush() {
   render();
 }
 
-async function speak(text) {
+async function speak(text, trying = false) {
   hush();
   const id = speechId;
-  const result = await window.pet.speak(text);
+  const result = await window.pet.speak(text, trying);
   if (id !== speechId) return;
   if (result.error) return say(`${text}\n\n(No voice: ${result.error})`);
   if (!result.audio && !result.local) return talk(Math.min(4000, text.length * 40));
   speaking = true;
   render();
-  await (result.audio ? voiceIO.play(result.audio, result.type, result.rate) : voiceIO.speakLocal(result.local, result.rate));
+  await (result.audio ? voiceIO.play(result.audio, result.type, result.rate) : voiceIO.speakLocal(result.local, result));
   if (id !== speechId) return;
   speaking = false;
   render();
@@ -297,6 +297,7 @@ $('form').addEventListener('submit', (event) => {
 
 // Press once to talk; press again, or just stop talking, to send.
 async function listen() {
+  stopSinging(); // talking to the pet ends the song
   if (listening) return voiceIO.stopRecording();
   if (answering) return;
   hush();
@@ -347,7 +348,7 @@ $('settingsform').addEventListener('submit', (event) => event.preventDefault());
 for (const field of document.querySelectorAll('[data-setting]')) {
   field.addEventListener('change', () => {
     const value = field.type === 'checkbox' ? field.checked
-      : ['voiceRate', 'skillEvery'].includes(field.dataset.setting) ? Number(field.value) : field.value;
+      : ['voiceRate', 'skillEvery', 'singEvery'].includes(field.dataset.setting) ? Number(field.value) : field.value;
     window.pet.setSetting(field.dataset.setting, value);
   });
 }
@@ -481,6 +482,10 @@ window.pet.on('state', (state) => {
     document.documentElement.style.setProperty(`--${part}`, (THEMES[state.theme] || THEMES.mint)[part]);
   }
   sfx.enable(state.sounds);
+  chosenEffect = state.effect;
+  replyLanguage = state.settings.replyIn;
+  if (sleeping || !effectTimer) petEffects.set(sleeping ? 'none' : state.effect);
+  englishVoice = state.settings.englishVoice;
   for (const field of document.querySelectorAll('[data-setting]')) {
     const value = state.settings[field.dataset.setting];
     if (field.type === 'checkbox') field.checked = value;
@@ -516,7 +521,77 @@ const TRICKS = {
   dancing: 6000, jumping: 3300, spinning: 1400, wink: 2000, yawning: 2500, stretching: 2200,
   curious: 3000, butterfly: 7000, ball: 6000, excited: 3000, crying: 4000, dizzy: 3500, shy: 3000,
   proud: 3000, laughing: 3000, scared: 2500, confused: 3000, bored: 4000, celebrating: 4000,
+  ...Object.fromEntries(Object.entries(FEELINGS).map(([name, [, ms]]) => [name, ms])),
 };
+
+// What goes with a feeling: a few words, and an effect for as long as it lasts.
+let chosenEffect = 'none';
+let replyLanguage = 'en';
+let effectTimer = null;
+function express(name) {
+  const [, ms, english, khmer, effect] = FEELINGS[name];
+  // A reply that is still showing stays up.
+  if (bubble.hidden) say(replyLanguage === 'en' ? english : khmer, ms);
+  showEffect(effect, ms);
+}
+
+// An effect for a moment, then back to the chosen one.
+function showEffect(effect, ms) {
+  clearTimeout(effectTimer);
+  effectTimer = null;
+  petEffects.set(effect || chosenEffect);
+  if (effect) effectTimer = setTimeout(() => { effectTimer = null; petEffects.set(sleeping ? 'none' : chosenEffect); }, ms);
+}
+
+let songTimers = [];
+let nextSong = 0;
+
+function stopSinging() {
+  if (!songTimers.length) return;
+  songTimers.forEach(clearTimeout);
+  songTimers = [];
+  sfx.quiet();
+  bubble.hidden = true;
+  showEffect(null);
+  react('wink', 1000);
+}
+
+// Sings the named songs one after another, showing the words as it goes.
+function sing(ids) {
+  stopSinging();
+  // Let a spoken reply finish first.
+  if (speaking || answering) {
+    songTimers = [setTimeout(() => sing(ids), 500)];
+    return;
+  }
+  let start = 0;
+  songTimers = [];
+  for (const id of ids) {
+    const { words, notes, seconds } = arrange(id);
+    const later = (after, run) => songTimers.push(setTimeout(run, (start + after) * 1000));
+    later(0, () => {
+      sfx.hum(notes);
+      react('sing', seconds * 1000);
+      showEffect('notes', seconds * 1000);
+    });
+    for (const [at, line] of words) later(at, () => say(`🎵 ${line}`, 0));
+    start += seconds + 1;
+  }
+  songTimers.push(setTimeout(() => {
+    songTimers = [];
+    bubble.hidden = true;
+  }, start * 1000));
+}
+
+// "sing" picks the next song, a Christmas one in December.
+function singRequest(what) {
+  const choice = what.split(':')[1];
+  if (choice === 'stop') return stopSinging();
+  if (choice === 'christmas') return sing(CHRISTMAS);
+  if (SONGS[choice]) return sing([choice]);
+  const list = new Date().getMonth() === 11 ? CHRISTMAS : Object.keys(SONGS);
+  return sing([list[nextSong++ % list.length]]);
+}
 let petted = [];
 
 // When nothing else is going on, Mochi amuses itself.
@@ -549,7 +624,9 @@ planFidget();
 
 window.pet.on('react', (what) => {
   // Petting and eating have their own names; tricks and the rest match theirs.
+  if (what.startsWith('sing')) return singRequest(what);
   if (what !== 'pet' && !listening) sfx.play(what === 'feed' ? 'eat' : what === 'tired' ? 'yawning' : what);
+  if (Object.hasOwn(FEELINGS, what)) express(what);
   if (what === 'feed') {
     react('eating', 2500);
     say('Nom nom!', 2500);
@@ -623,6 +700,21 @@ navigator.getBattery?.().then((battery) => {
 });
 
 window.pet.on('open-chat', () => setChat(true));
+window.pet.on('ask', (prompt) => send(prompt));
+
+// The system's English voices arrive a moment after the page does.
+let englishVoice = '';
+function listVoices() {
+  const names = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.startsWith('en')).map((v) => v.name);
+  $('voices').replaceChildren(new Option('Default', ''), ...names.map((name) => new Option(name, name)));
+  $('voices').value = englishVoice;
+}
+speechSynthesis.addEventListener('voiceschanged', listVoices);
+listVoices();
+$('testvoice').addEventListener('click', () => speak(
+  document.querySelector('[data-setting="replyIn"]').value === 'en' ? 'Hello! This is how I sound.' : 'សួស្តី! នេះជាសំឡេងរបស់ខ្ញុំ។',
+  true, // heard even when spoken replies are off
+));
 
 // ---- mouse ----
 

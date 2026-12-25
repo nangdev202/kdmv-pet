@@ -4,7 +4,7 @@
   // name: [menu label, how long in ms]
   const SKILLS = {
     running: ['🏃 Run', 0], fly: ['🕊️ Fly', 5000], swim: ['🏊 Swim', 5000], hop: ['🐾 Hop along', 4000],
-    roll: ['🔄 Roll over', 2400], flip: ['🤸 Backflip', 1600], sing: ['🎤 Sing', 5000], roar: ['📢 Roar', 2500],
+    roll: ['🔄 Roll over', 2400], flip: ['🤸 Backflip', 1600], sing: ['🎤 Sing', 8000], roar: ['📢 Roar', 2500],
     dig: ['⛏️ Dig', 4000], hide: ['🫣 Hide', 3500], magic: ['✨ Magic', 4500], fire: ['🔥 Breathe fire', 3500],
     splash: ['💦 Splash', 3500], dancing: ['💃 Dance', 6000], jumping: ['🦘 Jump', 3300], spinning: ['🌀 Spin', 1400],
     butterfly: ['🦋 Call a butterfly', 7000], ball: ['⚽ Juggle a ball', 6000],
@@ -52,6 +52,27 @@
     [...names.split(' '), ...[0, 3, 6, 9].map((step) => EXTRA[(i + step) % EXTRA.length])],
   ]));
 
-  if (typeof module !== 'undefined') module.exports = { SKILLS, PET_SKILLS };
-  else Object.assign(window, { SKILLS, PET_SKILLS });
+  // Feelings any pet can show: [menu label, how long in ms, English words, Khmer words, effect while it lasts]
+  const FEELINGS = {
+    laughing: ['😂 Laugh', 3500, 'Hahaha! 😂', 'ហាហាហា! 😂'],
+    giggle: ['🤭 Giggle', 3000, 'Hehe 🤭', 'ហិហិ 🤭'],
+    crying: ['😭 Cry', 4500, 'Waaah… 😭', 'អ៊ឺៗ… 😭'],
+    sing: ['🎤 Sing a song', 8000, 'La la la', 'ឡា ឡា ឡា', 'notes'],
+    whistle: ['😗 Whistle', 3000, 'Fwee-fwoo 🎵', 'ហ្វ៊ីត 🎵'],
+    angry: ['😠 Get angry', 3500, 'Grrr! 😠', 'ហ្ស៊ឺ! ខឹងហើយ 😠', 'fire'],
+    hug: ['🤗 Hug', 4000, 'Big hug! 🤗', 'ឱបមួយ! 🤗', 'hearts'],
+    kiss: ['😘 Blow a kiss', 3000, 'Mwah! 😘', 'ជុប! 😘', 'hearts'],
+    shy: ['😳 Be shy', 3000, 'Oh… 😳', 'អៀនណាស់ 😳'],
+    scared: ['😱 Get scared', 2500, 'Eek! 😱', 'ខ្លាចណាស់! 😱'],
+    celebrating: ['🎉 Cheer', 4000, 'Hooray! 🎉', 'ជយោ! 🎉', 'sparkles'],
+    proud: ['🏅 Be proud', 3000, 'Ta-da! 🏅', 'អស្ចារ្យទេ! 🏅', 'stars'],
+    confused: ['😕 Be confused', 3000, 'Huh? 😕', 'ហេ? 😕'],
+    bored: ['😑 Be bored', 4000, 'So bored… 😑', 'អផ្សុកណាស់… 😑'],
+    yawning: ['🥱 Yawn', 2500, 'Yaaawn 🥱', 'ងងុយគេងណាស់ 🥱'],
+    hiccup: ['😯 Hiccup', 3500, 'Hic! Hic!', 'អឹក! អឹក!'],
+    sneeze: ['🤧 Sneeze', 2200, 'Ah-choo! 🤧', 'ហាត់ឈីវ! 🤧'],
+  };
+
+  if (typeof module !== 'undefined') module.exports = { SKILLS, PET_SKILLS, FEELINGS };
+  else Object.assign(window, { SKILLS, PET_SKILLS, FEELINGS });
 })();

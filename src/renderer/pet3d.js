@@ -656,6 +656,11 @@ const extras = {
   listening: [sprite('👂', 0.55)],
   proud: [sprite('🏅', 0.5)],
   laughing: [sprite('😂', 0.45)],
+  giggle: [sprite('🤭', 0.45)],
+  whistle: [sprite('🎵', 0.45)],
+  angry: [sprite('💢', 0.45)],
+  hug: [sprite('🤗', 0.55)],
+  hiccup: [sprite('❗', 0.4)],
   scared: [sprite('💦', 0.4)],
   confused: [sprite('?', 0.6, '#5b6bd8')],
   bored: [sprite('…', 0.6, '#5b6bd8')],
@@ -663,7 +668,7 @@ const extras = {
   fly: [sprite('☁️', 0.45), sprite('☁️', 0.35)],
   swim: [sprite('🌊', 0.55), sprite('🌊', 0.55)],
   splash: [0, 1, 2].map(() => sprite('💦', 0.4)),
-  sing: [sprite('🎤', 0.45), sprite('♪', 0.42, '#7b5cd6'), sprite('♫', 0.46, '#e0608a')],
+  sing: [sprite('🎤', 0.85), sprite('♪', 0.42, '#7b5cd6'), sprite('♫', 0.46, '#e0608a')],
   roar: [sprite('📢', 0.45)],
   dig: [0, 1, 2].map(() => sprite('🟤', 0.2)),
   hide: [sprite('🍃', 0.55), sprite('🍃', 0.5)],
@@ -753,12 +758,12 @@ function animate(now) {
 
   // ---- face ----
   const eye = has('dizzy') ? 'dizzy' : has('wink') ? 'wink' : has('love') ? 'hearts'
-    : has('happy', 'eating', 'dancing', 'jumping', 'spinning', 'proud', 'laughing', 'celebrating', 'fly', 'swim', 'hop', 'roll', 'flip', 'sing', 'magic', 'splash', 'kiss', 'guitar', 'rainbow', 'snack', 'skate', 'photo') ? 'joy'
+    : has('happy', 'eating', 'dancing', 'jumping', 'spinning', 'proud', 'laughing', 'celebrating', 'fly', 'swim', 'hop', 'roll', 'flip', 'sing', 'magic', 'splash', 'kiss', 'guitar', 'rainbow', 'snack', 'skate', 'photo', 'giggle', 'hug', 'whistle') ? 'joy'
       : asleep || has('yawning', 'crying', 'stretching', 'shy', 'yoga', 'sneeze') ? 'closed' : 'open';
   const mouth = has('yawning') ? 'yawn'
-    : has('talking', 'happy', 'love', 'excited', 'dancing', 'jumping', 'spinning', 'laughing', 'celebrating', 'fly', 'swim', 'roll', 'flip', 'magic', 'splash', 'guitar', 'rainbow', 'skate', 'photo', 'balloon') ? 'grin'
+    : has('talking', 'happy', 'love', 'excited', 'dancing', 'jumping', 'spinning', 'laughing', 'celebrating', 'fly', 'swim', 'roll', 'flip', 'magic', 'splash', 'guitar', 'rainbow', 'skate', 'photo', 'balloon', 'giggle', 'hug') ? 'grin'
       : has('sad', 'hungry', 'angry', 'crying', 'confused', 'bored') ? 'frown'
-        : has('surprised', 'curious', 'eating', 'dizzy', 'running', 'scared', 'sing', 'roar', 'fire', 'kiss', 'sneeze', 'bubbles', 'exercise', 'snack') || dragged || asleep ? 'o' : 'smile';
+        : has('surprised', 'curious', 'eating', 'dizzy', 'running', 'scared', 'sing', 'roar', 'fire', 'kiss', 'sneeze', 'bubbles', 'exercise', 'snack', 'whistle', 'hiccup') || dragged || asleep ? 'o' : 'smile';
   if (eye !== shownEye) {
     shownEye = eye;
     eyeSince = t;
@@ -843,6 +848,16 @@ function animate(now) {
   if (has('laughing')) {
     lift = Math.abs(wave(t, 0.4)) * 0.07;
     tilt = wave(t, 1.6) * 0.1;
+  }
+  if (has('giggle')) {
+    lift = Math.abs(wave(t, 0.25)) * 0.03;
+    tilt = 0.08 + wave(t, 0.5) * 0.04;
+  }
+  if (has('angry')) x = wave(t, 0.15) * 0.03;
+  if (has('hiccup')) lift = Math.max(0, wave(t, 1.15) - 0.8) * 0.7;
+  if (has('hug')) {
+    sx += 0.06;
+    tilt = wave(t, 2) * 0.1;
   }
   if (has('scared')) {
     x = wave(t, 0.12) * 0.04;
@@ -1082,7 +1097,7 @@ function animate(now) {
     s.position.set(i ? 1.25 : -1.25, (i ? 1.3 : 1.65) + wave(t + i * 0.5, 1.6) * 0.1, 0.3);
     s.material.rotation = wave(t + i, 3) * 0.6;
   });
-  for (const name of ['listening', 'proud', 'laughing', 'scared', 'confused', 'bored']) {
+  for (const name of ['listening', 'proud', 'laughing', 'giggle', 'whistle', 'angry', 'hug', 'hiccup', 'scared', 'confused', 'bored']) {
     show(extras[name], has(name), (s) => s.position.set(1.05, 1.65 + wave(t, 1.2) * 0.08, 0.5));
   }
   show(extras.celebrating, has('celebrating'), (s, i) => s.position.set(i ? 1.15 : -1.15, 1.5 + wave(t + i * 0.4, 0.8) * 0.15, 0.4));
@@ -1113,7 +1128,8 @@ function animate(now) {
   });
   around('sing', (s, i) => {
     const k = (t * 0.6 + i * 0.5) % 1;
-    s.position.set(i ? (i === 1 ? -1 : 1) * (0.9 + k * 0.3) : 0.75, i ? 1 + k * 0.9 : 0.55, 1.3);
+    if (i) s.position.set((i === 1 ? -1 : 1) * (0.9 + k * 0.3), 1 + k * 0.9, 1.3);
+    else s.position.set(-0.08, 0.53 + wave(t, 1.4) * 0.03, 1.75); // the microphone, held just under the mouth
   });
   around('roar', (s) => {
     s.position.set(1.15, 1.5, 0.5);
