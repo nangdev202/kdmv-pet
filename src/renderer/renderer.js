@@ -5,7 +5,23 @@ const THEMES = {
   sky: { skin: '#b6dcff', belly: '#f2f9ff', limb: '#8fc2f5', leaf: '#5fc7a6', vein: '#31907a', iris: '#4a6fb5' },
   honey: { skin: '#ffe19a', belly: '#fffaec', limb: '#f5c766', leaf: '#8fc44a', vein: '#5b8d2c', iris: '#96682f' },
   grape: { skin: '#d9c6ff', belly: '#f8f4ff', limb: '#bba2f2', leaf: '#77c96a', vein: '#468f43', iris: '#6c55a8' },
+  peach: { skin: '#ffcdb2', belly: '#fff5ef', limb: '#f7ae8a', leaf: '#86c95e', vein: '#4f9440', iris: '#a5604a' },
+  cloud: { skin: '#eef0f8', belly: '#ffffff', limb: '#cdd3e6', leaf: '#6cc24a', vein: '#3f8f36', iris: '#5a6488' },
 };
+// Blends two #rrggbb colours; amount is how much of the second one.
+function blend(from, to, amount) {
+  const part = (hex, i) => parseInt(hex.slice(i, i + 2), 16);
+  return `#${[1, 3, 5].map((i) => Math.round(part(from, i) * (1 - amount) + part(to, i) * amount).toString(16).padStart(2, '0')).join('')}`;
+}
+
+// A whole theme from one colour. Dark picks are lightened so the face still shows.
+function paletteFrom(color) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const skin = blend(color, '#ffffff', Math.max(0, (0.68 - brightness) / (1 - brightness || 1)));
+  return { skin, belly: blend(skin, '#ffffff', 0.8), limb: blend(skin, '#000000', 0.12), leaf: '#6cc24a', vein: '#3f8f36', iris: blend(color, '#252a41', 0.4) };
+}
+
 const creature = $('creature');
 const bubble = $('bubble');
 const panel = $('panel');
@@ -82,6 +98,7 @@ function setChat(open) {
   if (!open) {
     voiceIO.stopRecording();
     hush();
+    showLook(false);
   }
   panel.hidden = !open;
   window.pet.chatOpen(open);
@@ -111,10 +128,103 @@ async function speak(text) {
 }
 
 function showKeyForm() {
+  showLook(false);
   $('keyform').hidden = false;
   panel.classList.add('keys');
   $('key').focus();
 }
+
+function showLook(open) {
+  $('lookform').hidden = !open;
+  panel.classList.toggle('customizing', open);
+  if (open) {
+    $('keyform').hidden = true;
+    panel.classList.remove('keys');
+    bubble.hidden = true;
+  }
+}
+
+function drawAnimal2D(kind) {
+  const svg = $('pet2d');
+  const group = () => document.createElementNS(svg.namespaceURI, 'g');
+  const back = group(), front = group();
+  function shape(layer, type, fill, x, y, w, h, angle = 0) {
+    const el = document.createElementNS(svg.namespaceURI, type);
+    el.setAttribute('fill', fill);
+    el.setAttribute('transform', `translate(${100+x*65} ${161-y*70}) rotate(${-angle*180/Math.PI})`);
+    if (type === 'ellipse') {
+      el.setAttribute('rx', w*65);
+      el.setAttribute('ry', h*70);
+    } else el.setAttribute('points', `0,${-35*h} ${65*w},${35*h} ${-65*w},${35*h}`);
+    if (layer === back) {
+      el.setAttribute('stroke', '#2d3142');
+      el.setAttribute('stroke-width', '2.5');
+    }
+    layer.append(el);
+  }
+  animalDetails(kind,
+    (c,x,y,w,h,a,z) => shape(z > .9 ? front : back, 'ellipse', c,x,y,w,h,a),
+    (...args) => shape(front, 'ellipse', ...args),
+    (c,x,y,w,h,a,z) => shape(z > .9 ? front : back, 'polygon', c,x,y,w,h,a)
+  );
+  svg.querySelectorAll('.animal-detail').forEach(el => el.remove());
+  for (const layer of [back, front]) layer.classList.add('animal-detail');
+  svg.querySelector('.sprout').style.display = back.childElementCount ? 'none' : '';
+  svg.querySelector('.skin').before(back);
+  svg.querySelector('.face').after(front);
+}
+
+for (const [id, icon, name] of PETS) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  Object.assign(button.dataset, { look: 'pet', value: id });
+  button.textContent = `${icon} ${name}`;
+  $('pets').appendChild(button);
+}
+
+// Marks the current choices in the Customize panel.
+let look = {};
+function showChoices(state) {
+  look = state;
+  for (const button of document.querySelectorAll('[data-look]')) {
+    const key = button.dataset.look;
+    button.setAttribute('aria-pressed', String(String(state[key === 'pet' ? 'kind' : key]) === button.dataset.value));
+    if (key === 'theme') button.style.background = THEMES[button.dataset.value].skin;
+  }
+  if (document.activeElement !== $('petname')) $('petname').value = state.petName;
+  $('color').value = state.color;
+  $('color').classList.toggle('chosen', state.theme === 'custom');
+  for (const option of $('wear').options) {
+    const need = state.rewards[option.value] || 0;
+    option.dataset.label ||= option.textContent;
+    option.disabled = state.level < need;
+    option.textContent = option.disabled ? `${option.dataset.label} (level ${need})` : option.dataset.label;
+  }
+  $('wear').value = state.chosen;
+}
+
+for (const button of document.querySelectorAll('[data-look]')) {
+  button.addEventListener('click', () => {
+    const { look: key, value } = button.dataset;
+    window.pet.customize(key, key === 'size' ? Number(value) : value);
+  });
+}
+$('color').addEventListener('change', () => window.pet.customize('color', $('color').value));
+$('wear').addEventListener('change', () => window.pet.customize('accessory', $('wear').value));
+$('petname').addEventListener('change', () => window.pet.customize('name', $('petname').value));
+$('lookform').addEventListener('submit', (event) => {
+  event.preventDefault();
+  $('petname').blur();
+});
+$('surprise').addEventListener('click', () => {
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const other = (key) => pick([...document.querySelectorAll(`[data-look="${key}"]`)].map((b) => b.dataset.value).filter((v) => v !== look[key]));
+  window.pet.customize('pet', pick(PETS.map(([id]) => id).filter((id) => id !== look.kind)));
+  window.pet.customize('accessory', pick([...$('wear').options].filter((o) => !o.disabled && o.value !== look.chosen).map((o) => o.value)));
+  react('excited', 2000);
+});
+$('style').addEventListener('click', () => showLook(true));
+$('lookdone').addEventListener('click', () => showLook(false));
 
 const send = (message) => message && ask(() => window.pet.chat(message));
 
@@ -237,6 +347,7 @@ $('game').addEventListener('click', () => {
 
 window.pet.on('listen', () => { if (!listening) listen(); });
 window.pet.on('open-key', showKeyForm);
+window.pet.on('open-look', () => showLook(true));
 
 window.pet.on('partial', ({ text }) => {
   if (!answering || !text) return;
@@ -247,13 +358,18 @@ window.pet.on('partial', ({ text }) => {
 
 window.pet.on('state', (state) => {
   ({ mood, sleeping, petName, threeD } = state);
+  if (creature.dataset.kind !== state.kind) drawAnimal2D(state.kind);
   Object.assign(creature.dataset, { theme: state.theme, accessory: state.accessory, food: state.food, kind: state.kind, weather: state.weather });
   if (state.activity !== activity) {
     activity = state.activity;
     planFidget();
   }
+  THEMES.custom = paletteFrom(state.color);
+  creature.dataset.color = state.color;
+  creature.dataset.build = state.build;
+  showChoices(state);
   for (const part of ['skin', 'belly', 'limb', 'leaf']) {
-    creature.style.setProperty(`--${part}`, (THEMES[state.theme] || THEMES.mint)[part]);
+    document.documentElement.style.setProperty(`--${part}`, (THEMES[state.theme] || THEMES.mint)[part]);
   }
   input.placeholder = `Ask ${petName} anything…`;
   for (const key of ['fullness', 'energy', 'happiness']) $(key).value = state.stats[key];

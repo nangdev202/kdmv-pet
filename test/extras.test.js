@@ -93,3 +93,15 @@ test('naps last 15 to 30 seconds and alarms ring at the next matching time', asy
   assert.match(await tools.run('set_alarm', { time: 'soon', text: 'x' }, env), /^Error/);
   assert.deepStrictEqual(set, [['07:00', 'wake', true]]);
 });
+
+test('customizing only accepts known looks and unlocked accessories', () => {
+  const { customize } = require('../src/extras');
+  const data = { xp: 0, theme: 'mint', accessory: 'none' };
+  assert.equal(customize(data, 'kind', 'dragon'), true);
+  assert.equal(customize(data, 'color', '#AA33CC'), true);
+  assert.deepEqual([data.color, data.theme], ['#aa33cc', 'custom']);
+  assert.equal(customize(data, 'color', 'red'), false);
+  assert.equal(customize(data, 'accessory', 'crown'), false);
+  assert.equal(customize(data, 'apiKeys', {}), false);
+  assert.equal(data.accessory, 'none');
+});

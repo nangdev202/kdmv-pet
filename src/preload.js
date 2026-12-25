@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CHANNELS = ['state', 'look', 'walk', 'react', 'alert', 'partial', 'open-chat', 'listen', 'open-key', 'badge'];
+const CHANNELS = ['state', 'look', 'walk', 'react', 'alert', 'partial', 'open-chat', 'listen', 'open-key', 'open-look', 'badge'];
 
 contextBridge.exposeInMainWorld('pet', {
   on(channel, handler) {
@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('pet', {
   ready: () => ipcRenderer.send('ready'),
   copy: (text) => ipcRenderer.send('copy', text),
   menu: () => ipcRenderer.send('menu'),
+  customize: (key, value) => ipcRenderer.send('customize', key, value),
   battery: (value) => ipcRenderer.send('battery', value),
   care: (action) => ipcRenderer.send('care', action),
   drag: (on) => ipcRenderer.send('drag', on),

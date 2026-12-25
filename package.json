@@ -12,6 +12,7 @@
     "electron": "^45.8.2"
   },
   "dependencies": {
+    "@fontsource/kantumruy-pro": "^5.3.1",
     "three": "^0.188.0"
   }
 }

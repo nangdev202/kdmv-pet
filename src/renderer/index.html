@@ -19,8 +19,8 @@
       <div id="info"></div>
       <form id="form">
         <input id="input" autocomplete="off" placeholder="Ask me anything…">
-        <button type="button" id="mic" title="Talk (Ctrl+Alt+V)">&#127908;</button>
-        <button type="submit" title="Send">➤</button>
+        <button type="button" id="mic" title="Talk (Ctrl+Alt+V)" aria-label="Talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button type="submit" title="Send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
       </form>
       <div id="timers">
         <span>Alert in</span>
@@ -30,22 +30,61 @@
         <button type="button" data-minutes="30">30m</button>
       </div>
       <div id="clip">
-        <span>Copied text</span>
+        <span title="Use the text you copied">Copied</span>
         <button type="button" data-clip="khmer" title="Translate to Khmer">&#8594;KH</button>
         <button type="button" data-clip="english" title="Translate to English">&#8594;EN</button>
         <button type="button" data-clip="summary">Sum up</button>
         <button type="button" data-clip="explain">Explain</button>
-        <button type="button" id="file" title="Summarise a text file">&#128196;</button>
-        <button type="button" id="see" title="Look at my screen (type a question first if you like)">&#128064;</button>
       </div>
       <div id="actions">
         <button type="button" data-care="feed" title="Feed">🍙</button>
         <button type="button" data-care="play" title="Play">⚽</button>
         <button type="button" id="game" title="Rock, paper, scissors">&#9994;</button>
         <button type="button" id="task" title="Add the typed text to your to-do list">&#128221;</button>
-        <button type="button" id="gear" title="API keys">&#9881;</button>
+        <button type="button" id="file" title="Summarise a text file">&#128196;</button>
+        <button type="button" id="see" title="Look at my screen (type a question first if you like)">&#128064;</button>
+        <button type="button" id="style" title="Customize your pet">&#127912;</button>
+        <button type="button" id="gear" title="API keys">&#9881;&#65039;</button>
         <button type="button" id="close" title="Close">&#10005;</button>
       </div>
+      <form id="lookform" hidden>
+        <div class="head">
+          <strong>Customize</strong>
+          <button type="button" id="surprise">&#127922; Surprise me</button>
+          <button type="button" id="lookdone">Done</button>
+        </div>
+        <input id="petname" autocomplete="off" maxlength="20" placeholder="Name your pet" aria-label="Pet name">
+        <div class="kinds" id="pets"></div>
+        <div class="sizes" title="Body shape">
+          <button type="button" data-look="build" data-value="slim">Slim</button>
+          <button type="button" data-look="build" data-value="normal">Normal</button>
+          <button type="button" data-look="build" data-value="chubby">Chubby</button>
+        </div>
+        <div class="colours">
+          <button type="button" class="swatch" data-look="theme" data-value="mint" title="mint" aria-label="mint"></button>
+          <button type="button" class="swatch" data-look="theme" data-value="sakura" title="sakura" aria-label="sakura"></button>
+          <button type="button" class="swatch" data-look="theme" data-value="sky" title="sky" aria-label="sky"></button>
+          <button type="button" class="swatch" data-look="theme" data-value="honey" title="honey" aria-label="honey"></button>
+          <button type="button" class="swatch" data-look="theme" data-value="grape" title="grape" aria-label="grape"></button>
+          <button type="button" class="swatch" data-look="theme" data-value="peach" title="peach" aria-label="peach"></button>
+          <button type="button" class="swatch" data-look="theme" data-value="cloud" title="cloud" aria-label="cloud"></button>
+          <input id="color" type="color" title="Pick any colour" aria-label="Pick any colour">
+        </div>
+        <select id="wear" aria-label="Accessory">
+          <option value="none">No accessory</option>
+          <option value="bow">Bow</option>
+          <option value="glasses">Glasses</option>
+          <option value="hat">Party hat</option>
+          <option value="headphones">Headphones</option>
+          <option value="crown">Crown</option>
+          <option value="wizard">Wizard hat</option>
+        </select>
+        <div class="sizes">
+          <button type="button" data-look="size" data-value="0.8">Small</button>
+          <button type="button" data-look="size" data-value="1">Normal</button>
+          <button type="button" data-look="size" data-value="1.25">Large</button>
+        </div>
+      </form>
       <form id="keyform" hidden>
         <label for="service">API key for</label>
         <select id="service">
@@ -110,6 +149,7 @@
     </div>
   </div>
   <script src="audio.js"></script>
+  <script src="pets.js"></script>
   <script src="renderer.js"></script>
   <script type="module" src="pet3d.js"></script>
 </body>

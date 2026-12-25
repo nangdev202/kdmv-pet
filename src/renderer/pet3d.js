@@ -302,6 +302,160 @@ outlined(mesh(new THREE.SphereGeometry(0.24, 20, 14), toon(0xffffff), puff, 1.1,
 const stub = part('bear');
 outlined(mesh(new THREE.SphereGeometry(0.17, 20, 14), limb, stub, 1.13, 0.35, -0.3), 0.028);
 
+// Fox: tall dark-tipped ears and a bushy tail with a white tip.
+const cream = toon(0xfff6e8);
+for (const side of [-1, 1]) {
+  const ear = part('fox');
+  ear.position.set(side * 0.6, 1.32, 0.05);
+  ear.rotation.z = -side * 0.36;
+  outlined(mesh(new THREE.ConeGeometry(0.34, 0.72, 24).scale(1, 1, 0.55), limb, ear, 0, 0.27, 0), 0.03);
+  mesh(new THREE.ConeGeometry(0.17, 0.4, 20).scale(1, 1, 0.3), cream, ear, 0, 0.19, 0.17);
+  mesh(new THREE.ConeGeometry(0.13, 0.26, 20).scale(1.05, 1, 0.62), ink, ear, 0, 0.52, 0);
+}
+const brush = part('fox');
+brush.position.set(1.18, 0.55, -0.4);
+brush.rotation.z = -0.6;
+outlined(mesh(new THREE.SphereGeometry(0.28, 24, 16).scale(1, 1.9, 0.9), limb, brush), 0.03);
+outlined(mesh(new THREE.SphereGeometry(0.17, 20, 14).scale(1, 1.3, 0.9), cream, brush, 0, 0.45, 0.02), 0.02);
+
+// Dragon: little horns, wings and a pointed tail.
+for (const side of [-1, 1]) {
+  const horn = part('dragon');
+  horn.position.set(side * 0.48, 1.38, 0.1);
+  horn.rotation.z = -side * 0.5;
+  outlined(mesh(new THREE.ConeGeometry(0.14, 0.42, 16), cream, horn, 0, 0.17, 0), 0.025);
+
+  const wing = part('dragon');
+  wing.position.set(side * 0.9, 0.9, -0.35);
+  wing.scale.x = side;
+  const sail = new THREE.Shape();
+  sail.moveTo(0, -0.1);
+  sail.lineTo(0.15, 0.45);
+  sail.lineTo(0.85, 0.65);
+  sail.quadraticCurveTo(0.62, 0.42, 0.72, 0.22);
+  sail.quadraticCurveTo(0.45, 0.22, 0.46, -0.02);
+  sail.quadraticCurveTo(0.22, 0.08, 0, -0.1);
+  mesh(new THREE.ShapeGeometry(sail, 12), toon(0xff9fb2, { side: THREE.DoubleSide }), wing);
+  tube([[0, -0.1, 0.01], [0.15, 0.45, 0.01], [0.85, 0.65, 0.01]], 0.035, ink, wing);
+}
+const dragonTail = part('dragon');
+const spine = [[0.9, 0.22, -0.4], [1.3, 0.2, -0.3], [1.5, 0.45, -0.2], [1.52, 0.72, -0.15]];
+tube(spine, 0.1, ink, dragonTail);
+tube(spine, 0.074, limb, dragonTail).position.z = 0.04;
+outlined(mesh(new THREE.ConeGeometry(0.17, 0.3, 4).scale(1, 1, 0.45), limb, dragonTail, 1.52, 0.86, -0.12), 0.025);
+
+// The other pets are built from the same few shapes.
+const dark = toon(0x4a4e69);
+const orange = toon(0xffa52e);
+const rose = toon(0xff9fb2);
+const paper = toon(0xffffff);
+const ball = (radius, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(radius, 24, 16).scale(sx, sy, sz);
+
+// Adds a shape to a pet, outlined unless the thickness is 0.
+function add(kind, geometry, material, at, { turn = [0, 0, 0], edge = 0.025, parent = body } = {}) {
+  const m = mesh(geometry, material, part(kind, parent), ...at);
+  m.rotation.set(...turn);
+  if (edge) outlined(m, edge);
+  return m;
+}
+// Something lying flat against the front of the body, such as a nose or an eye patch.
+const patch = (kind, material, x, y, w, h, lift = 0, tilt = 0) => add(kind, ball(1, w, h, 0.045), material,
+  [x, y, front(x, y, lift)], { turn: [-0.15, x * 0.8, tilt], edge: 0, parent: face });
+const beak = (kind, y) => add(kind, new THREE.ConeGeometry(0.11, 0.2, 16).scale(1.2, 1, 0.8), orange,
+  [0, y, front(0, y, 0.07)], { turn: [Math.PI / 2, 0, 0], edge: 0.018 });
+const stripe = (kind, material, y, thickness) => add(kind,
+  new THREE.TorusGeometry(radiusAt(y) + 0.005, thickness, 10, 48).rotateX(Math.PI / 2), material, [0, y, 0], { edge: 0 });
+
+for (const s of [-1, 1]) {
+  add('panda', ball(0.25, 1, 1, 0.6), dark, [s * 0.68, 1.33, 0.05]);
+  patch('panda', dark, s * 0.4, 0.82, 0.24, 0.29, -0.035, s * 0.45);
+
+  add('frog', ball(0.29), limb, [s * 0.5, 1.36, 0.12]);
+  add('frog', ball(0.17, 1, 1, 0.6), paper, [s * 0.5, 1.42, 0.36], { edge: 0 });
+  add('frog', ball(0.075, 1, 1, 0.5), ink, [s * 0.5, 1.42, 0.47], { edge: 0 });
+
+  patch('penguin', paper, s * 0.33, 0.84, 0.31, 0.34, -0.02);
+
+  add('pig', new THREE.ConeGeometry(0.26, 0.4, 20).scale(1, 1, 0.45), limb, [s * 0.66, 1.34, 0.15], { turn: [0.35, 0, -s * 0.7] });
+
+  add('koala', ball(0.42, 1, 1, 0.55), limb, [s * 0.92, 1.18, -0.05]);
+  add('koala', ball(0.24, 1, 1, 0.3), paper, [s * 0.92, 1.18, 0.19], { edge: 0 });
+
+  add('mouse', ball(0.46, 1, 1, 0.25), limb, [s * 0.74, 1.4, -0.05]);
+  add('mouse', ball(0.3, 1, 1, 0.2), rose, [s * 0.74, 1.4, 0.07], { edge: 0 });
+
+  add('unicorn', new THREE.ConeGeometry(0.19, 0.42, 16).scale(1, 1, 0.6), limb, [s * 0.66, 1.37, 0], { turn: [0, 0, -s * 0.5] });
+
+  add('owl', new THREE.ConeGeometry(0.2, 0.5, 16).scale(1, 1, 0.55), limb, [s * 0.66, 1.37, 0.05], { turn: [0, 0, -s * 0.75] });
+  patch('owl', paper, s * 0.37, 0.84, 0.3, 0.31, -0.02);
+
+  // Three frilly gills on each side.
+  [[1.3, 0.55], [1.05, 0], [0.8, -0.45]].forEach(([y, lean]) => add('axolotl', ball(0.1, 3.2, 0.9, 0.7), rose,
+    [s * (radiusAt(y) + 0.2), y, 0], { turn: [0, 0, s * lean] }));
+
+  add('deer', ball(0.14, 2.3, 0.9, 0.5), limb, [s * 0.9, 1.16, 0], { turn: [0, 0, s * 0.3] });
+  const antler = part('deer');
+  const wood = toon(0x9a6a43);
+  tube([[s * 0.3, 1.42, 0], [s * 0.45, 1.76, 0], [s * 0.66, 2.02, 0]], 0.055, wood, antler);
+  tube([[s * 0.44, 1.74, 0], [s * 0.3, 1.96, 0]], 0.042, wood, antler);
+
+  add('sheep', ball(0.16, 2, 0.85, 0.6), dark, [s * 0.99, 1.08, 0.1], { turn: [0, 0, -s * 0.35] });
+
+  add('bee', ball(0.4, 0.75, 1.15, 0.12), toon(0xdff1ff), [s * 1.12, 1.24, -0.4], { turn: [0, 0, -s * 0.7] });
+  const feeler = part('bee');
+  tube([[s * 0.2, 1.48, 0.1], [s * 0.3, 1.84, 0.1], [s * 0.48, 1.98, 0.1]], 0.028, ink, feeler);
+  mesh(ball(0.085), ink, feeler, s * 0.48, 1.98, 0.1);
+
+  // Curling arms along the ground.
+  for (const [reach, depth] of [[1.3, 0.35], [1.15, -0.35]]) {
+    const arm = part('octopus');
+    tube([[s * 0.8, 0.25, depth], [s * reach, 0.06, depth], [s * (reach + 0.22), 0.14, depth], [s * (reach + 0.16), 0.3, depth]], 0.1, limb, arm);
+    mesh(ball(0.1), limb, arm, s * (reach + 0.16), 0.3, depth);
+  }
+}
+
+const animalPaint = new Map();
+function paint(hex) {
+  if (!animalPaint.has(hex)) animalPaint.set(hex, toon(hex));
+  return animalPaint.get(hex);
+}
+for (const [id] of PETS) {
+  animalDetails(id,
+    (hex, x, y, w, h, tilt = 0, z = 0) =>
+      add(id, ball(1, w, h, Math.min(w, h, .2)), paint(hex), [x,y,z],
+        { turn: [0,0,tilt], edge: Math.min(.024, w*.25) }),
+    (hex, x, y, w, h, tilt) => patch(id, paint(hex), x, y, w, h, .022, tilt),
+    (hex, x, y, w, h, tilt, z = 0) =>
+      add(id, new THREE.ConeGeometry(w, h, 16), paint(hex), [x,y,z], { turn: [0,0,tilt] })
+  );
+}
+
+beak('penguin', 0.69);
+beak('chick', 0.69);
+beak('owl', 0.69);
+[[-0.14, 1.6, 0.5], [0, 1.68, 0], [0.14, 1.6, -0.5]].forEach(([x, y, lean]) => add('chick', ball(0.07, 0.7, 2.2, 0.7), limb, [x, y, 0.1], { turn: [0, 0, lean], edge: 0.018 }));
+
+patch('pig', rose, 0, 0.72, 0.17, 0.11, 0.05);
+for (const s of [-1, 1]) patch('pig', ink, s * 0.065, 0.72, 0.03, 0.045, 0.1);
+patch('koala', dark, 0, 0.73, 0.12, 0.16, 0.03);
+patch('mouse', rose, 0, 0.7, 0.07, 0.05, 0.02);
+patch('deer', ink, 0, 0.7, 0.085, 0.06, 0.02);
+for (const [x, y] of [[-0.3, 1.32], [0.05, 1.42], [0.36, 1.28]]) patch('deer', paper, x, y, 0.07, 0.06, 0.01);
+const mouseTail = part('mouse');
+tube([[0.95, 0.2, -0.4], [1.5, 0.15, -0.3], [1.65, 0.5, -0.2], [1.45, 0.75, -0.2]], 0.045, rose, mouseTail);
+
+add('unicorn', new THREE.ConeGeometry(0.11, 0.62, 16), toon(0xffd25a), [0, 1.78, 0.2], { turn: [0.15, 0, 0] });
+['#ff8fb1', '#ffc857', '#6fd3a8', '#6fb4ff'].forEach((colour, i) => add('unicorn', ball(0.2 - i * 0.015), toon(colour),
+  [-0.2 - i * 0.24, 1.55 - i * i * 0.07 - i * 0.07, 0.1]));
+
+for (const [x, y, z, r] of [[0, 1.57, 0, 0.3], [-0.38, 1.45, 0.1, 0.25], [0.38, 1.45, 0.1, 0.25], [-0.2, 1.45, 0.42, 0.21], [0.2, 1.45, 0.42, 0.21], [-0.68, 1.27, 0, 0.2], [0.68, 1.27, 0, 0.2]]) {
+  add('sheep', ball(r), paper, [x, y, z], { edge: 0.02 });
+}
+
+stripe('bee', dark, 0.34, 0.075);
+stripe('bee', dark, 1.27, 0.06);
+add('bee', new THREE.ConeGeometry(0.11, 0.3, 14), ink, [1.2, 0.34, -0.3], { turn: [0, 0, -Math.PI / 2], edge: 0 });
+
 // ---- accessories and themes ----
 
 const accessories = {};
@@ -402,13 +556,13 @@ tube([[1.18, 0.75, 0.45], [0.85, 1.55, 0.3], [0.49, 2.5, 0.1]], 0.03, ink, umbre
 
 let styleKey = '';
 function applyStyle() {
-  const { theme = 'mint', accessory: worn = 'none', kind = 'sprout' } = creature.dataset;
-  if (theme + worn + kind === styleKey) return;
-  styleKey = theme + worn + kind;
+  const { theme = 'mint', accessory: worn = 'none', kind = 'sprout', color = '' } = creature.dataset;
+  if (theme + worn + kind + color === styleKey) return;
+  styleKey = theme + worn + kind + color;
   for (const [name, parts] of Object.entries(kinds)) for (const group of parts) group.visible = name === kind;
   const colors = THEMES[theme] || THEMES.mint;
   paintSkin(colors.skin, colors.belly);
-  limb.color.set(colors.limb);
+  limb.color.set(kind === 'panda' ? 0x4a4e69 : colors.limb);
   leafMaterial.color.set(colors.leaf);
   veinMaterial.color.set(colors.vein);
   iris.color.set(colors.iris);
@@ -477,6 +631,9 @@ const pose = { x: 0, lift: 0, tilt: 0, sx: 1, sy: 1, turn: 0, nod: 0 };
 let previous = 0;
 let shownEye = 'open';
 let eyeSince = 0;
+
+// How wide and tall each body shape is.
+const BUILDS = { slim: [0.76, 1.05], normal: [1, 1], chubby: [1.14, 0.97] };
 
 function animate(now) {
   const t = now / 1000;
@@ -596,7 +753,8 @@ function animate(now) {
   for (const [key, goal] of Object.entries({ x, lift, tilt, sx, sy })) pose[key] = ease(pose[key], goal, 16, dt);
   pet.position.set(pose.x, pose.lift, 0);
   pet.rotation.z = pose.tilt;
-  body.scale.set(pose.sx, pose.sy, pose.sx);
+  const [girth, tall] = BUILDS[creature.dataset.build] || BUILDS.normal;
+  body.scale.set(pose.sx * girth, pose.sy * tall, pose.sx * girth);
 
   // Turn towards the cursor or the way it is going; spin and look around.
   let look = window.petLook || { x: 0, y: 0 };
@@ -629,6 +787,8 @@ function animate(now) {
 
   // ---- limbs ----
   feet.forEach((foot, i) => {
+    foot.position.x = (i ? 0.46 : -0.46) * girth;
+    foot.scale.x = Math.min(1, girth + 0.1);
     const period = running ? 0.26 : 0.5;
     const moving = walking || running || has('dancing');
     const step = moving ? Math.max(0, wave(t + i * period / 2, period)) * (running ? 0.26 : 0.16) : 0;
@@ -665,7 +825,7 @@ function animate(now) {
   const bounce = running ? direction * 0.5 : has('excited', 'dancing') ? wave(t, 0.5) * 0.4 : wave(t, 3.4) * 0.13;
   sprout.rotation.z = ease(sprout.rotation.z, droopy ? -0.6 : bounce, 7, dt);
 
-  shadow.scale.set(1.05 - pose.lift * 0.5, 0.6 - pose.lift * 0.3, 1);
+  shadow.scale.set((1.05 - pose.lift * 0.5) * girth, 0.6 - pose.lift * 0.3, 1);
   shadow.position.x = pose.x;
   shadow.visible = !dragged;
 

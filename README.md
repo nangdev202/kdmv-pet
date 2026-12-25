@@ -40,6 +40,8 @@ On Windows, you can also double-click `start.bat`. It runs `npm install` if the 
 - **Alerts and power → Power** controls when Mochi runs out of energy and how long naps last. **Quiet mode** silences chatter and sounds while keeping visual alerts.
 - **Weather** adds seasonal effects across the desktop. Clicks pass through them. Choose **Off** for a clear screen.
 
+Press 🎨 in the chat panel (or right-click, **Look**, **Customize**) to change the pet's name, shape, colour, accessory and size.
+
 ## Everyday helpers
 
 For a quick reminder, type a message in chat and press **3m**, **5m**, **10m** or **30m**. You can snooze the alert when it appears.

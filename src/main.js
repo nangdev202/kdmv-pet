@@ -43,9 +43,11 @@ let data = {
   today: {},
   xp: 0,
   theme: 'mint',
+  color: '#8fd6b1', // used by the 'custom' theme
   accessory: 'none',
   size: 1,
   kind: 'sprout',
+  build: 'slim',
   follow: false,
   festive: true,
   weather: 'season',
@@ -135,6 +137,12 @@ const sendState = () => send('state', {
   weather: extras.weatherFor(data.weather, new Date()),
   food,
   kind: data.kind,
+  color: data.color,
+  size: data.size,
+  chosen: data.accessory,
+  build: data.build,
+  level: extras.levelFor(data.xp),
+  rewards: extras.REWARDS,
 });
 
 const reminders = {
@@ -863,6 +871,7 @@ function menu() {
   const pick = (...labels) => labels.map((label) => helpers.find((item) => item.label === label));
   const group = (label, submenu) => ({ label, submenu });
   const look = [
+    { label: 'Customize...', click: () => { openChat(); send('open-look'); } },
     {
       label: 'Size',
       submenu: Object.entries({ 0.8: 'Small', 1: 'Normal', 1.25: 'Large' }).map(([value, label]) => ({
@@ -872,8 +881,8 @@ function menu() {
         click: () => { data.size = Number(value); save(); applySize(); },
       })),
     },
-    { label: 'Pet', submenu: choices('kind', { sprout: 'Sprout', cat: 'Cat', bunny: 'Bunny', bear: 'Bear' }) },
-    { label: 'Colour', submenu: choices('theme', { mint: 'Mint', sakura: 'Sakura pink', sky: 'Sky blue', honey: 'Honey', grape: 'Grape' }) },
+    { label: 'Pet', submenu: choices('kind', Object.fromEntries(require('./renderer/pets').map(([id, icon, name]) => [id, `${icon} ${name}`]))) },
+    { label: 'Colour', submenu: choices('theme', { mint: 'Mint', sakura: 'Sakura pink', sky: 'Sky blue', honey: 'Honey', grape: 'Grape', peach: 'Peach', cloud: 'Cloud', custom: 'My own colour' }) },
     {
       label: 'Accessory (3D)',
       submenu: [
@@ -1002,7 +1011,8 @@ function choices(key, options) {
     type: 'radio',
     checked: data[key] === value,
     click: () => {
-      data[key] = value;
+      if (key === 'kind') extras.customize(data, 'pet', value);
+      else data[key] = value;
       save();
       sendState();
     },
@@ -1078,6 +1088,13 @@ function brainMenu() {
 
 ipcMain.on('ready', sendState);
 ipcMain.on('menu', showMenu);
+ipcMain.on('customize', (_event, key, value) => {
+  if (key === 'name') return void env.rename(value);
+  if (!extras.customize(data, key, value)) return;
+  save();
+  if (key === 'size') applySize();
+  sendState();
+});
 ipcMain.on('copy', (_event, text) => clipboard.writeText(String(text).slice(0, 20000)));
 ipcMain.on('battery', (_event, value) => {
   battery = { level: Math.round(Number(value.level) * 100), charging: Boolean(value.charging) };
