@@ -367,3 +367,17 @@ test('spoken planner reads pending reminders and confirmed health directly',()=>
  assert.doesNotMatch(reply,/tomorrow only|ក្រោកពីគេង/);
  assert.match(plannerResponse(data,now,'next','en'),/exercise at 17:00/);
 });
+
+test('evening and today agenda questions work with the actual clipped phrase',()=>{
+ const {plannerQuestion,plannerResponse,DAILY_DEFAULTS}=require('../out/daily');
+ assert.equal(plannerQuestion('តើល្ងាចនេះខ្ញុំត្រូវធ្វើអ្វី?'),'evening');
+ assert.equal(plannerQuestion('តើនឹងងាយនេះខ្ញុំត្រូវធ្វើអ្វី'),'evening');
+ assert.equal(plannerQuestion('What should I do tonight?'),'evening');
+ assert.equal(plannerQuestion('ថ្ងៃនេះខ្ញុំត្រូវធ្វើអ្វី?'),'today');
+ assert.equal(plannerQuestion('តើថ្ងៃស្អែកខ្ញុំត្រូវធ្វើអ្វី?'),'tomorrow');
+ const now=new Date(2026,11,26,16,0).getTime();
+ const d={...DAILY_DEFAULTS,settings:{sleepStart:22,sleepEnd:6},today:{date:new Date(now).toDateString()},reminders:[],todos:[]};
+ const answer=plannerResponse(d,now,'evening','km');
+ assert.match(answer,/ហាត់ប្រាណ.*17:00/);assert.match(answer,/ចូលគេង.*22:00/);assert.match(answer,/មិនទាន់បញ្ជាក់ថារួច៖ ល្ងាច/);
+ assert.doesNotMatch(answer,/ក្រោកពីគេង|ព្រឹក និង/);
+});

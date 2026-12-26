@@ -43,3 +43,13 @@ test('wake acknowledgement transfers the live audio context to recording',()=>{
  assert.ok(wake.indexOf('voiceIO.prepareWakeRecording()')<wake.indexOf('await speak(greeting'));
  assert.ok(wake.includes('voiceIO.discardPrepared()'));
 });
+
+test('voice replies offer one follow-up and close silently after seven seconds without speech',()=>{
+ const source=fs.readFileSync(new URL('../src/renderer/renderer.ts',import.meta.url),'utf8');
+ const audio=fs.readFileSync(new URL('../src/renderer/audio.ts',import.meta.url),'utf8');
+ assert.ok(source.includes('FOLLOWUP_WAIT_MS=7000'));
+ assert.ok(source.includes('តើបងមានអ្វីបន្ថែមទេ?'));
+ assert.ok(source.includes('if(!wav&&followup){bubble.hidden=true;closeOutside();return;}'));
+ assert.ok(source.includes('await voiceIO.prepareFollowupRecording()'));
+ assert.ok(audio.includes('now-started > noSpeechMs'));
+});

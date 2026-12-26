@@ -912,3 +912,25 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
  line-height:1.45;
 }
 #bubble button {min-height:25px;padding:2px 8px;font-size:11px;border-radius:999px;}
+
+/* Voice-only Hey Po: no keyboard field or Send button; a compact live mic. */
+#panel.wake-chat #form #input,#panel.wake-chat #form button[type="submit"]{display:none!important;}
+#panel.wake-chat:not(:has(#form #status:not([hidden]))){display:none;}
+#panel.wake-chat:not([hidden]){width:280px;max-width:94%;}
+#status .voice-mic{display:none;}
+#status.listening .voice-mic{
+ display:inline-grid;place-items:center;flex:none;width:25px;height:25px;
+ background:rgb(255 255 255 / .16);border-radius:50%;color:#fff;
+ transform:translateY(calc(-2px * var(--level,0))) scale(calc(1 + .24 * var(--level,0)));
+ box-shadow:0 0 0 calc(2px + 4px * var(--level,0)) rgb(255 196 217 / calc(.08 + .22 * var(--level,0)));
+ transition:transform 85ms ease,box-shadow 100ms ease;
+}
+#status .voice-mic svg{width:15px;height:15px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+#status.listening{gap:7px;}
+#form #status.listening{background:linear-gradient(115deg,rgb(158 49 91 / .87),rgb(108 49 114 / .82));color:#fff;padding-left:9px;}
+#status.listening .bars{order:3;flex:none;}
+#status.listening #status-text{flex:1;min-width:0;text-align:left;font-size:11.5px;}
+#status.listening i{width:2.5px;background:#ffe0ef;height:calc(3px + 8px * var(--level,0));}
+#status.listening i:nth-child(2n){height:calc(4px + 14px * var(--level,0));}
+#mic.on{animation:none;box-shadow:0 0 0 calc(2px + var(--level,0) * 4px) rgb(255 143 166 / .30);transition:box-shadow 100ms ease;}
+@media(prefers-reduced-motion:reduce){#status.listening .voice-mic{transform:none;} }

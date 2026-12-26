@@ -95,11 +95,19 @@ export function startupReview(data:any,now:number,language='km'):string{
 
 // Read-only spoken planner questions. The local records are the source of
 // truth, not the general language model or its cached answers.
-export type PlannerQuestion='today'|'all'|'next'|'tomorrow'|'tasks';
+export type PlannerQuestion='today'|'all'|'next'|'tomorrow'|'tasks'|'morning'|'afternoon'|'evening';
 export function plannerQuestion(message:string):PlannerQuestion|null{
  const s=message.trim().toLowerCase().replace(/^(?:hey\s+po|po|ប៉ូ|ពូ)[,៖។:\s]*/iu,'');
  if(/(?:លុប|បន្ថែម|បង្កើត|កំណត់ម៉ោង|ប្តូរ|បិទ|delete|add|create|schedule|cancel|turn off)/iu.test(s))return null;
  const ask=/អ្វីខ្លះ|អ្វី|ម៉េច|ប៉ុន្មាន|មិនទាន់|នៅសល់|រួច|បញ្ជី|បន្ទាប់|what|which|list|show|how many|pending|next|remaining|left/iu.test(s);
+ const routineAsk=ask&&/(?:ត្រូវធ្វើ|កិច្ចការ|ការងារ|កាលវិភាគ|រំលឹក|(?:what|which).*(?:do|tasks?|schedule|reminders?))/iu.test(s);
+ if(routineAsk){
+  if(/ល្ងាចនេះ|យប់នេះ|ល្ងាចថ្ងៃនេះ|នឹងងាយនេះ|this evening|tonight/iu.test(s))return 'evening';
+  if(/រសៀលនេះ|this afternoon/iu.test(s))return 'afternoon';
+  if(/ព្រឹកនេះ|this morning/iu.test(s))return 'morning';
+  if(/ស្អែក|tomorrow/iu.test(s))return 'tomorrow';
+  if(/ថ្ងៃនេះ|today/iu.test(s))return 'today';
+ }
  if(/កិច្ចការ|ការងារ(?:ប្រចាំថ្ងៃ|ត្រូវធ្វើ)|to.do|tasks?/iu.test(s)&&ask&&!/រំលឹក|reminder/iu.test(s))return 'tasks';
  if(!/រំលឹក|reminders?|alarms?/iu.test(s))return null;
  if(/បន្ទាប់|next/iu.test(s))return 'next';
@@ -117,7 +125,9 @@ export function plannerResponse(data:any,now:number,kind:PlannerQuestion,languag
  const customRows=(Array.isArray(data.reminders)?data.reminders:[]).filter(r=>Number.isFinite(r.at)).map(r=>({at:kind==='tomorrow'&&r.at<end.getTime()?planner.after(r,end.getTime()-1):r.at,title:String(r.text||'').slice(0,80),custom:true})).filter(r=>Number.isFinite(r.at));
  const rows=[...customRows,
  ...routineSchedule(data,kind==='tomorrow'?end.getTime():now).filter(r=>r.enabled).map(r=>({at:r.at,title:en?({wake:'wake up',exercise:'exercise',bed:'bedtime'})[r.id]:r.title,custom:false}))].sort((a,b)=>a.at-b.at);
- const selected=kind==='today'?rows.filter(r=>r.at<end.getTime()&&(r.custom||r.at>=start.getTime())):kind==='tomorrow'?rows.filter(r=>r.at>=end.getTime()&&r.at<tomorrowEnd.getTime()):kind==='next'?rows.filter(r=>r.at>=now).slice(0,1):rows;
+ const period=kind==='morning'?[0,12]:kind==='afternoon'?[12,17]:kind==='evening'?[17,24]:null;
+ const inPeriod=(at:number)=>at>=start.getTime()&&at<end.getTime()&&(!period||(new Date(at).getHours()>=period[0]&&new Date(at).getHours()<period[1]));
+ const selected=period?rows.filter(r=>inPeriod(r.at)):kind==='today'?rows.filter(r=>r.at<end.getTime()&&(r.custom||r.at>=start.getTime())):kind==='tomorrow'?rows.filter(r=>r.at>=end.getTime()&&r.at<tomorrowEnd.getTime()):kind==='next'?rows.filter(r=>r.at>=now).slice(0,1):rows;
  const format=(r:{at:number,title:string})=>{
   const d=new Date(r.at),clock=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false}).format(d);
   const date=d.toDateString()===today.toDateString()?'':d.toLocaleDateString(en?'en-US':'km-KH',{day:'numeric',month:'short'})+' ';
@@ -127,14 +137,14 @@ export function plannerResponse(data:any,now:number,kind:PlannerQuestion,languag
  const parts:string[]=[];
  if(selected.length)parts.push((en?`${selected.length} ${kind==='next'?'next reminder':'pending reminders'}: `:`មានការរំលឹក ${selected.length} ដែលរង់ចាំ៖ `)+selected.slice(0,7).map(format).join('។ ')+(selected.length>7?(en?' and more.':' និងការរំលឹកផ្សេងទៀត។'):'។'));
  else parts.push(en?'No reminders are pending for that period.':'មិនមានការរំលឹកដែលកំពុងរង់ចាំសម្រាប់ពេលនេះទេ។');
- if(kind==='today'){
+ if(kind==='today'||period){
   const health=healthRecord(data,now)??{water:0,meals:{}};
-  if(data.waterMinutes===60&&health.water<HUMAN_WATER_GOAL)parts.push(en?`Water: ${health.water} of ${HUMAN_WATER_GOAL} confirmed.`:`ផឹកទឹកបានកត់ត្រា ${health.water} ក្នុងចំណោម ${HUMAN_WATER_GOAL} ដង។`);
+  if(data.waterMinutes===60&&health.water<HUMAN_WATER_GOAL&&(!period||kind==='evening'||kind==='afternoon'||kind==='morning'))parts.push(en?`Water: ${health.water} of ${HUMAN_WATER_GOAL} confirmed.`:`ផឹកទឹកបានកត់ត្រា ${health.water} ក្នុងចំណោម ${HUMAN_WATER_GOAL} ដង។`);
   if(data.mealReminders!==false){
-    const pending=meals.filter(m=>!Object.hasOwn(health.meals,m.kind)).map(m=>({id:m.kind,km:m.kind==='meal-breakfast'?'ព្រឹក':m.kind==='meal-lunch'?'ថ្ងៃ':'ល្ងាច',en:m.kind==='meal-breakfast'?'breakfast':m.kind==='meal-lunch'?'lunch':'dinner'}));
+    const pending=meals.filter(m=>!Object.hasOwn(health.meals,m.kind)&&(!period||m.kind===(kind==='morning'?'meal-breakfast':kind==='afternoon'?'meal-lunch':'meal-dinner'))).map(m=>({id:m.kind,km:m.kind==='meal-breakfast'?'ព្រឹក':m.kind==='meal-lunch'?'ថ្ងៃ':'ល្ងាច',en:m.kind==='meal-breakfast'?'breakfast':m.kind==='meal-lunch'?'lunch':'dinner'}));
     if(pending.length)parts.push(en?'Meals not yet confirmed: '+pending.map(x=>x.en).join(', ')+'.':'អាហារដែលមិនទាន់បញ្ជាក់ថារួច៖ '+pending.map(x=>x.km).join(' និង ')+'។');
   }
-  if(tasks.length)parts.push(en?`Unfinished tasks: ${tasks.slice(0,4).join(', ')}.`:`ការងារមិនទាន់រួច៖ ${tasks.slice(0,4).join(' និង ')}។`);
+  if(tasks.length&&!period)parts.push(en?`Unfinished tasks: ${tasks.slice(0,4).join(', ')}.`:`ការងារមិនទាន់រួច៖ ${tasks.slice(0,4).join(' និង ')}។`);
  }
  return parts.join(' ');
 }
@@ -405,7 +415,7 @@ export function createDaily(host: DailyHost) {
       else if (data.reminders.length >= planner.MOST) return { error: 'That is a lot of reminders. Delete one first.' };
       else data.reminders.push(record);
       host.save();
-      return { list: list(), saved: planner.view(record!, host.now()).when };
+      return { list: list(), saved: planner.view(record!, host.now()).when, scheduledAt:record!.at };
     },
     deleteReminder(id: string) {
       const data = host.data();

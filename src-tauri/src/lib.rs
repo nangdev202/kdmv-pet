@@ -5,6 +5,7 @@ mod credentials;
 mod custom_api;
 mod native_voice;
 mod pc_questions;
+mod shutdown;
 use std::{fs, path::PathBuf, process::Command, sync::Arc};
 use speech::Speech;
 use tauri::{Manager, Emitter};
@@ -323,11 +324,12 @@ pub fn run() {
       if keys==&chat_keys{open_chat(app)}else if keys==&hide_keys{toggle_hidden(app)}else if keys==&talk_keys{let _=app.emit("po-listen",());}
     }).build())
     .plugin(tauri_plugin_notification::init())
-    .invoke_handler(tauri::generate_handler![pc_question,load_profile,save_profile,legacy_memory,system_snapshot,battery_snapshot,save_api_key,api_key_status,validate_custom_api,custom_local_chat,local_chat,set_weather,wind_snapshot,cursor,screen_areas,move_window,resize_window,ignore_mouse,show_window,hide_toggle,quit,idle_seconds,reveal_window,notify,play_native_voice,stop_native_voice,speech_installed,speech_warm,speech_speak,speech_transcribe,speech_wake,voice_cache_open,voice_cache_clear])
+    .invoke_handler(tauri::generate_handler![shutdown::arm_shutdown,shutdown::cancel_shutdown,shutdown::confirm_shutdown,pc_question,load_profile,save_profile,legacy_memory,system_snapshot,battery_snapshot,save_api_key,api_key_status,validate_custom_api,custom_local_chat,local_chat,set_weather,wind_snapshot,cursor,screen_areas,move_window,resize_window,ignore_mouse,show_window,hide_toggle,quit,idle_seconds,reveal_window,notify,play_native_voice,stop_native_voice,speech_installed,speech_warm,speech_speak,speech_transcribe,speech_wake,voice_cache_open,voice_cache_clear])
     .setup(move|app| {
       // Speech set up for the Electron app is used as it is.
       let support=app.path().data_dir()?;
       app.manage(Arc::new(native_voice::NativeVoice::default()));
+      app.manage(shutdown::ShutdownApproval::default());
       app.manage(Arc::new(Speech::new(app.path().app_data_dir()?,["KdmvPets","kdmvpets","Po"].iter().map(|name|support.join(name)).collect())));
       // The OS releases this lock automatically when Po exits or crashes.
       // Retain the existing bundle identifier so the existing profile is preserved.

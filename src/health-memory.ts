@@ -46,6 +46,7 @@ function parseNumber(text:string){
 }
 export function healthIntent(message:string,now:number){
  let s=String(message).trim().toLowerCase().replace(/^(?:hey\s*po|po|ប៉ូ|ពូ)[,។!\s]+/iu,'').trim();
+ if(/^(?:(?:ប៉ូ|po|ពូ)[,៖។\s]*)?(?:សូមអ្នក|សូមជួយ|សូម|ជួយ|អ្នក|សុំ)?\s*(?:កំណត់(?:ពេល|ម៉ោង)?\s*(?:ការ)?)?រំលឹក|^(?:please )?remind me/iu.test(s))return null;
  const date=new Date(now);
  const yesterday=/ម្សិលមិញ|ម្សិលម្ងៃ|yesterday/i.test(s);
  if(yesterday)date.setDate(date.getDate()-1);

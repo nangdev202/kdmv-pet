@@ -83,8 +83,8 @@ export function startupGreeting(now:Date,language:string):string{
 // Deliberate short commands are handled locally rather than asking a language model.
 export function petActionIntent(message:string):{name:string;khmer:string;english:string}|null {
   let text=message.trim().toLowerCase().replace(/[!?។,.]+$/g,'').trim();
-  text=text.replace(/^(?:(?:hey|hi|hello)\s+po|po|ប៉ូ|ពូ)[,។!\s]*/iu,'').replace(/^(?:សូមឱ្យ|សូមធ្វើ|សូម|ជួយ|សុំ|please|can you)\s*/iu,'').trim();
-  text=text.replace(/^(?:មេត្តា|សូមជួយ|ជួយ|សូម|សុំ)\s*/iu,'').replace(/(?:បន្តិច|ម្តង|ម្ដង|ផង|ណា)\s*$/u,'').trim();
+  text=text.replace(/^(?:(?:hey|hi|hello)\s+po|po|ប៉ូ|ពូ)[,។!\s]*/iu,'').replace(/^(?:សូមអ្នក|សូមឱ្យអ្នក|សូមឱ្យ|សូមធ្វើ|សូម|ជួយ|សុំ|please|can you)\s*/iu,'').trim();
+  text=text.replace(/^(?:មេត្តា|សូមជួយ|ជួយ|សូម|សុំ|អ្នក)\s*/iu,'').replace(/(?:បន្តិច|ម្តង|ម្ដង|ផង|ណា)\s*$/u,'').trim();
   const actions:[RegExp,string,string,string][]=[
     [/^(?:ដើរ(?:ទៅ)?|walk(?: around)?)$/iu,'walk','បាទ ប៉ូនឹងដើរ។','I will walk.'],
     [/^(?:អង្គុយ(?:ចុះ)?|sit(?: down)?)$/iu,'sitting','បាទ ប៉ូអង្គុយហើយ។','I will sit.'],
@@ -132,32 +132,60 @@ export function petActionIntent(message:string):{name:string;khmer:string;englis
 }
 
 
-// Explicit timer syntax, including Khmer digits; never infer a schedule from casual chat.
+// Explicit voice reminder commands. Khmer spoken numbers and ASR-dropped
+// spaces are accepted, but a missing or invalid time is never invented.
+function spokenNumber(value:string):number{
+ const s=value.replace(/[០-៩]/g,d=>String(d.charCodeAt(0)-0x17e0)).replace(/\s+/gu,'').trim();
+ if(/^\d{1,3}$/.test(s))return Number(s);
+ const ones=['សូន្យ','មួយ','ពីរ','បី','បួន','ប្រាំ','ប្រាំមួយ','ប្រាំពីរ','ប្រាំបី','ប្រាំបួន'];
+ if(ones.includes(s))return ones.indexOf(s);
+ for(const [prefix,tens] of [['ដប់',10],['ម្ភៃ',20],['សាមសិប',30],['សែសិប',40],['ហាសិប',50],['ហុកសិប',60]] as const){
+  if(s===prefix)return tens;
+  if(s.startsWith(prefix)){const n=ones.indexOf(s.slice(prefix.length));if(n>0)return tens+n;}
+ }
+ return -1;
+}
+const reminderPrefix=/^(?:(?:hey\s+po|ប៉ូ|ពូ|po)[,៖។\s]*)?(?:សូមអ្នក|សូមជួយ|សូម|ជួយ|អ្នក|សុំ)?\s*(?:កំណត់(?:ពេល|ម៉ោង)?\s*(?:ការ)?)?រំលឹក(?:ឱ្យខ្ញុំ|អោយខ្ញុំ|ខ្ញុំ)?\s*/iu;
+function normalizeReminder(message:string){return message.trim().replace(/[០-៩]/g,d=>String(d.charCodeAt(0)-0x17e0)).replace(/[។.!?]+$/u,'').trim();}
 export function reminderIntent(message:string):{minutes:number;text:string}|null{
- const raw=message.trim().replace(/[០-៩]/g,d=>String(d.charCodeAt(0)-0x17e0)).replace(/[។.!]+$/u,'');
- const km=raw.match(/^(?:(?:ប៉ូ|po)[, ]*)?(?:សូម|ជួយ|សុំ)?\s*រំលឹក(?:ខ្ញុំ)?\s*(.*?)\s*(?:ក្នុង|ក្រោយ)\s*(\d+)\s*(នាទី|ម៉ោង)(?:ទៀត)?$/iu);
+ const raw=normalizeReminder(message);
+ const km=reminderPrefix.test(raw)?raw.replace(reminderPrefix,'').match(/^(.*?)\s*(?:ក្នុង|ក្រោយ|រយៈពេល)\s*([\d\u1780-\u17ff\s]+?)\s*(នាទី|ម៉ោង)(?:ទៀត|ក្រោយ)?$/u):null;
  const en=raw.match(/^(?:please )?remind me(?: to)?\s*(.*?)\s+in (\d+)\s*(minutes?|hours?)$/iu);
  const match=km||en;if(!match)return null;
- const minutes=Number(match[2])*(/ម៉ោង|hours?/iu.test(match[3])?60:1);
+ const quantity=spokenNumber(match[2]),minutes=quantity*(/ម៉ោង|hours?/iu.test(match[3])?60:1);
  return Number.isInteger(minutes)&&minutes>0&&minutes<=1440?{minutes,text:match[1].trim()||'ការរំលឹក'}:null;
 }
-
-
-// Explicit clock reminders, with Khmer spoken hours and AM/PM. Ambiguous or invalid
-// hours are rejected rather than scheduling an invented time.
-export function clockReminderIntent(message:string):{title:string;time:string;repeat:'once'|'daily'}|null{
- const raw=message.trim().replace(/[០-៩]/g,d=>String(d.charCodeAt(0)-0x17e0)).replace(/[។.!]+$/u,'');
- const km=raw.match(/^(?:(?:ប៉ូ|po)[, ]*)?(?:សូម|ជួយ|សុំ)?\s*រំលឹក(?:ខ្ញុំ)?\s*(.+?)\s*(?:នៅ)?ម៉ោង\s*(.+?)(?:\s*(រៀងរាល់ថ្ងៃ))?$/iu);
- const en=raw.match(/^(?:please )?remind me(?: to)?\s*(.+?)\s+at\s+(.+?)(?:\s*(every day|daily))?$/iu);
+export function clockReminderIntent(message:string,now:Date=new Date()):{title:string;time:string;repeat:'once'|'daily';date?:string}|null{
+ const raw=normalizeReminder(message);
+ const isKm=reminderPrefix.test(raw);
+ const km=isKm?raw.replace(reminderPrefix,'').match(/^(.+?)\s*(?:នៅ)?ម៉ោង\s*(.+)$/u):null;
+ const en=raw.match(/^(?:please )?remind me(?: to)?\s*(.+?)\s+at\s+(.+)$/iu);
  const match=km||en;if(!match)return null;
- let clock=match[2].trim();
- const period=clock.match(/(ព្រឹក|ថ្ងៃត្រង់|រសៀល|ល្ងាច|យប់|am|pm)$/iu)?.[1].toLowerCase();
- if(period)clock=clock.slice(0,-period.length).trim();
- const words=['សូន្យ','មួយ','ពីរ','បី','បួន','ប្រាំ','ប្រាំមួយ','ប្រាំពីរ','ប្រាំបី','ប្រាំបួន','ដប់','ដប់មួយ','ដប់ពីរ'];
- const parts=clock.match(/^(\d{1,2})(?:\s*[:.]\s*(\d{1,2})|\s*(\d{1,2})\s*នាទី)?$/u);
- let h=parts?Number(parts[1]):words.indexOf(clock.replace(/\s+/g,'')),m=parts?Number(parts[2]||parts[3]||0):0;
- if(h<0||h>23||m>59)return null;
- if(period){if(h<1||h>12)return null; if(/^(?:pm|រសៀល|ល្ងាច|យប់|ថ្ងៃត្រង់)$/iu.test(period)&&h<12)h+=12;else if(/^(?:am|ព្រឹក)$/iu.test(period)&&h===12)h=0;}
- const title=match[1].trim();if(!title)return null;
- return {title,time:`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`,repeat:match[3]?'daily':'once'};
+ let title=match[1].trim(),clock=match[2].trim();
+ const daily=/រៀងរាល់ថ្ងៃ|every day|daily/iu.test(clock);
+ clock=clock.replace(/(?:រៀងរាល់ថ្ងៃ|every day|daily)/giu,'').trim();
+ const tomorrow=/ថ្ងៃស្អែក|ស្អែក|tomorrow/iu.test(title+' '+clock);
+ const today=/ថ្ងៃនេះ|today/iu.test(title+' '+clock);
+ if(tomorrow&&today)return null;
+ title=title.replace(/(?:ថ្ងៃស្អែក|ស្អែក|ថ្ងៃនេះ|\btomorrow\b|\btoday\b)/giu,'').trim();
+ clock=clock.replace(/(?:ថ្ងៃស្អែក|ស្អែក|ថ្ងៃនេះ|\btomorrow\b|\btoday\b)/giu,'').trim();
+ const period=clock.match(/(ព្រឹក|ថ្ងៃត្រង់|រសៀល|ល្ងាច|យប់|am|pm)/iu)?.[1].toLowerCase();
+ if(period)clock=clock.replace(new RegExp(period,'iu'),'').trim();
+ let h=-1,m=0;
+ const numeric=clock.match(/^(\d{1,2})(?:\s*[:.]\s*(\d{1,2})|\s*(?:និង\s*)?(\d{1,2})\s*នាទី)?$/u);
+ const half=clock.match(/^(.+?)\s*(?:កន្លះ|half)$/iu);
+ const spoken=clock.match(/^(.+?)\s*(?:និង|[:.])\s*(.+?)(?:\s*នាទី)?$/u);
+ if(numeric){h=Number(numeric[1]);m=Number(numeric[2]||numeric[3]||0);}
+ else if(half){h=spokenNumber(half[1]);m=30;}
+ else if(spoken){h=spokenNumber(spoken[1]);m=spokenNumber(spoken[2].replace(/នាទី$/u,''));}
+ else h=spokenNumber(clock);
+ if(!title||h<0||h>23||m<0||m>59)return null;
+ if(period){
+  if(h<1||h>12)return null;
+  if(/^(?:pm|រសៀល|ល្ងាច|យប់|ថ្ងៃត្រង់)$/iu.test(period)&&h<12)h+=12;
+  else if(/^(?:am|ព្រឹក)$/iu.test(period)&&h===12)h=0;
+ }
+ const d=new Date(now);if(tomorrow)d.setDate(d.getDate()+1);
+ const date=tomorrow||today?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`:undefined;
+ return {title,time:`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`,repeat:daily?'daily':'once',...(date?{date}:{})};
 }

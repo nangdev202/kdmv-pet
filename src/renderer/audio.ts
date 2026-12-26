@@ -64,7 +64,7 @@ const voiceIO = (() => {
     finally{clearTimeout(timer);}
   }
 
-  async function record(onLevel: (level: number) => void = () => {}) {
+  async function record(onLevel: (level: number) => void = () => {}, noSpeechMs=NO_SPEECH_MS) {
     const id = ++recordingId;
     // Reuse the wake listener's live audio stream and processor. No second
     // permission/device startup after the acknowledgement is spoken.
@@ -93,7 +93,7 @@ const voiceIO = (() => {
           const now = Date.now();
           onLevel(Math.min(1, level/(LOUD*6)));
           if (level > 0.008) lastLoud = now;
-          if (lastLoud ? now-lastLoud > QUIET_MS : now-started > NO_SPEECH_MS) resolve();
+          if (lastLoud ? now-lastLoud > QUIET_MS : now-started > noSpeechMs) resolve();
         };
       });
       if(!warm){context.createMediaStreamSource(stream).connect(processor);processor.connect(context.destination);}
@@ -276,6 +276,19 @@ const voiceIO = (() => {
     const ready=ears;ears=null;ready.node.onaudioprocess=null;prepared=ready;
     return true;
   }
+  async function prepareFollowupRecording(){
+    if(prepareWakeRecording())return true;
+    const id=recordingId;stopWake();const context=new AudioContext();
+    let stream:MediaStream;
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      await resumeAudio(context);
+      if(id!==recordingId){release({stream,context});return false;}
+      const node=context.createScriptProcessor(2048,1,1),source=context.createMediaStreamSource(stream);
+      source.connect(node);node.connect(context.destination);
+      prepared={stream,context,node,source};return true;
+    }catch(error){release({stream,context});return false;}
+  }
   function discardPrepared(){if(prepared){release(prepared);prepared=null;}}
 
   function stopWake() {
@@ -283,5 +296,5 @@ const voiceIO = (() => {
     ears = null;
   }
 
-  return { chime, record, stopRecording, cancelRecording, play, speakLocal, stopPlaying, toWav, startWake, stopWake, prepareWakeRecording, discardPrepared };
+  return { chime, record, stopRecording, cancelRecording, play, speakLocal, stopPlaying, toWav, startWake, stopWake, prepareWakeRecording, prepareFollowupRecording, discardPrepared };
 })();

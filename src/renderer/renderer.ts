@@ -97,7 +97,7 @@ function showStatus() {
     if (inRow) $('form').insertBefore($('status'), $('input'));
     else $('stack').insertBefore($('status'), panel);
   }
-  input.hidden = inRow;
+  input.hidden = inRow || panel.classList.contains('wake-chat');
   const talking = listening ? 'ឈប់ស្តាប់' : `និយាយ (${navigator.platform.startsWith('Mac') ? '⌘⌥V' : 'Ctrl+Alt+V'})`;
   $('mic').title = talking;
   $('mic').setAttribute('aria-label', talking);
@@ -176,6 +176,7 @@ function say(text, _ms = BUBBLE_GRACE_MS) {
 function dismissTurn() {
   if(startupNoticeActive&&!listening&&!answering&&!writing)return;
   turnId++;
+  void (window.pet as any).cancelShutdown?.();
   wakeAfter = Date.now() + 1500;
   pendingWake = null;
   voiceIO.cancelRecording();
@@ -392,9 +393,11 @@ $('surprise').addEventListener('click', () => {
 $('style').addEventListener('click', () => showLook(true));
 $('lookdone').addEventListener('click', () => showLook(false));
 
-const send = (message) => message && ask(() => window.pet.chat(message));
+const FOLLOWUP_WAIT_MS=7000;
+const stopFollowup=(message:string)=>/^(?:ទេ|អត់ទេ|អត់មានទេ|មិនមានទេ|គ្មានទេ|គ្មានអ្វីទេ|ប៉ុណ្ណឹងហើយ|សូមឈប់|ឈប់|អូខេ|អរគុណ(?:ច្រើន)?|no(?: thanks)?|nothing else|stop|thank you)[។!?.]*$/iu.test(message.trim());
+const send = (message,voiceTurn=false) => message && ask(() => window.pet.chat(message),voiceTurn);
 
-async function ask(request) {
+async function ask(request,voiceTurn=false) {
   if (answering) return;
   const id = ++turnId;
   hush();
@@ -419,13 +422,35 @@ async function ask(request) {
   if (!reply) return say('សូមសួរម្តងទៀត។');
   if(reply.deferSpeech){bubble.hidden=true;youSaid='';music.resume();updateWake();return;}
   say([reply.text || 'រួចរាល់!', reply.note].filter(Boolean).join('\n\n'));
-  if (reply.text && !panel.hidden && !panel.classList.contains('wake-chat')) {
+  if(reply.shutdownPrompt||(voiceTurn&&!reply.action)){clearTimeout(wakeChatHideTimer);}
+  if (reply.text && !reply.shutdownPrompt && !panel.hidden && !panel.classList.contains('wake-chat')) {
     bubble.appendChild(document.createElement('br'));
     alertButton('📋 ចម្លង', () => window.pet.copy(chatText(reply.text)));
   }
   if(!reply.action)react(reply.emotion || 'happy', 5000);
   await speak(chatText(reply.text || 'រួចរាល់!'), false, Boolean(reply.quick));
-  if (id === turnId) { youSaid = ''; music.resume(); updateWake(); }
+  if (id === turnId) {
+    youSaid = ''; music.resume();
+    if(reply.shutdownConfirmed){
+      try{await (window.pet as any).finishShutdown?.();}catch{const words='ប៉ូមិនអាចបិទម៉ាស៊ីនបានទេ។ សូមពិនិត្យការអនុញ្ញាតរបស់ macOS។';say(words);await speak(words,true,true);}
+    }else if(reply.shutdownPrompt){
+      // This question is security-sensitive: hear one confirmation only.
+      await listen(true,true);
+      void (window.pet as any).cancelShutdown?.();
+    }else if(voiceTurn&&!reply.action&&id===turnId){
+      const prompt=replyLanguage==='en'?'Is there anything else?':'តើបងមានអ្វីបន្ថែមទេ?';
+      await voiceIO.prepareFollowupRecording();
+      if(id!==turnId){voiceIO.discardPrepared();return;}
+      say(prompt);
+      await speak(prompt,true,true);
+      if(id!==turnId){voiceIO.discardPrepared();return;}
+      // No recursion is awaited: the next recording owns its own turn ID.
+      setChat(true,'wake');
+      void listen(true);
+      return;
+    }
+    updateWake();
+  }
 }
 
 $('form').addEventListener('submit', (event) => {
@@ -439,7 +464,7 @@ $('form').addEventListener('submit', (event) => {
 input.addEventListener('input',()=>clearTimeout(wakeChatHideTimer));
 
 // Press once to talk; press again, or just stop talking, to send.
-async function listen() {
+async function listen(followup=false,shutdownConfirm=false) {
   stopSinging(); // talking to the pet ends the song
   music.pause(); // and holds the music while you speak
   if (listening) return voiceIO.stopRecording();
@@ -456,13 +481,14 @@ async function listen() {
   render();
   try {
     youSaid = '';
-    const wav = await voiceIO.record((level) => { if (id === turnId) $('status').style.setProperty('--level', level); });
+    const wav = await voiceIO.record((level) => { if (id === turnId) {$('status').style.setProperty('--level',level);$('mic').style.setProperty('--level',level);} },followup?FOLLOWUP_WAIT_MS:undefined);
     if (id !== turnId) return;
     listening = false;
     scheduleWakeChatHide();
     sfx.play('close');
     writing = Boolean(wav);
     render();
+    if(!wav&&followup){bubble.hidden=true;closeOutside();return;}
     if (!wav) {const text='ខ្ញុំមិនបានឮសំឡេងទេ។ សូមនិយាយម្តងទៀត។';say(text);await speak(text);return;}
     say('កំពុងបម្លែងសំឡេងជាអក្សរ…', 0);
     const result = await window.pet.transcribe(wav);
@@ -471,10 +497,11 @@ async function listen() {
     render();
     if (result.missing) {const text='សំឡេងមិនទាន់បានកំណត់នៅលើម៉ាស៊ីននេះទេ។';say(text);await speak(text);return;}
     if (result.error) {const text='ខ្ញុំមិនអាចស្តាប់សំឡេងបាន។ សូមសាកម្តងទៀត។';say(text);await speak(text);return;}
+    if(followup&&(!result.text||(!shutdownConfirm&&stopFollowup(result.text)))){bubble.hidden=true;closeOutside();return;}
     if (!result.text) {const text='ខ្ញុំមិនទាន់ស្តាប់បានច្បាស់ទេ។';say(text);await speak(text);return;}
     youSaid = result.text;
     $('mic').classList.remove('on');
-    await send(result.text);
+    await send(result.text,!shutdownConfirm);
   } catch (error) {
     console.error(error);
     if (id === turnId) {const text='មីក្រូហ្វូនមិនអាចដំណើរការ។ សូមពិនិត្យសិទ្ធិ និងចុច Mic ម្តងទៀត។';say(text);await speak(text);}
@@ -490,7 +517,7 @@ async function listen() {
   }
 }
 
-$('mic').addEventListener('click', listen);
+$('mic').addEventListener('click', () => void listen());
 
 const settingsGroups: Record<string,string[]> = {
   'Voice / សំឡេង':['replyIn','language','engine','voiceRate','voiceStyle','englishVoice','speakReplies','speakActions','wakeWord','testvoice','cacheVoice','voice-cache-open','voice-cache-clear'],
@@ -782,7 +809,7 @@ async function onClip(wav) {
     setChat(true,'wake');
     pendingWake = null;
     {
-      if (heard.rest && replyLanguage === 'en') { scheduleWakeChatHide(); await send(heard.rest); updateWake(); return; }
+      if (heard.rest && replyLanguage === 'en') { scheduleWakeChatHide(); await send(heard.rest,true); updateWake(); return; }
       const greeting = replyLanguage === 'en' ? "Yes, I'm listening!" : 'បាទ ខ្ញុំស្តាប់។';
       say(greeting, 0);
       // Reuse the live microphone after the greeting, without recording Po.

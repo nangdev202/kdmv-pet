@@ -96,3 +96,12 @@ test('recognises shortened and naturally spoken Khmer time queries before model/
  assert.equal(quickReply('ថ្ងៃស្អែកម៉ោងប៉ុន្មាន',c),null);
  assert.match(quickReply('តើថ្ងៃនេះជាថ្ងៃអ្វី?',c),/២០២៦|2026|២រោច/);
 });
+
+test('voice reminder accepts spoken Khmer half-hours, minutes, tomorrow and duration',()=>{
+ const {clockReminderIntent,reminderIntent}=require('../out/quick-replies');
+ assert.deepEqual(clockReminderIntent('រំលឹកខ្ញុំហាត់ប្រាណនៅម៉ោងប្រាំកន្លះល្ងាច'),{title:'ហាត់ប្រាណ',time:'17:30',repeat:'once'});
+ assert.deepEqual(clockReminderIntent('សូមអ្នកកំណត់ការរំលឹកប្រជុំនៅម៉ោងប្រាំ និងសាមសិបនាទីល្ងាច'),{title:'ប្រជុំ',time:'17:30',repeat:'once'});
+ assert.deepEqual(clockReminderIntent('សូមរំលឹកខ្ញុំផឹកទឹកថ្ងៃស្អែកនៅម៉ោងប្រាំពីរព្រឹក',new Date(2026,11,26)),{title:'ផឹកទឹក',date:'2026-12-27',time:'07:00',repeat:'once'});
+ assert.deepEqual(reminderIntent('រំលឹកខ្ញុំផឹកទឹកក្នុងប្រាំនាទី'),{minutes:5,text:'ផឹកទឹក'});
+ assert.equal(clockReminderIntent('សូមរំលឹកខ្ញុំនៅម៉ោងមិនដឹង'),null);
+});
