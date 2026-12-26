@@ -184,7 +184,15 @@ function dismissTurn() {
   setTimeout(updateWake, 1500);
 }
 
-function setChat(open) {
+function setChat(open:boolean, mode:'normal'|'wake'='normal') {
+  const wakeChat=open&&mode==='wake';
+  panel.classList.toggle('wake-chat',wakeChat);
+  if(wakeChat){
+    // Wake-word interaction is a conversation, not the full controls menu.
+    // Close any earlier settings/planning view without cancelling speech.
+    showLook(false);showSettings(false);showReminders(false);showDay(false);
+    $('keyform').hidden=true;panel.classList.remove('keys');panel.classList.add('typing');
+  }
   if (!open) {
     dismissTurn();
     showLook(false);
@@ -401,7 +409,7 @@ async function ask(request) {
   if (!reply) return say('សូមសួរម្តងទៀត។');
   if(reply.deferSpeech){bubble.hidden=true;youSaid='';music.resume();updateWake();return;}
   say([reply.text || 'រួចរាល់!', reply.note].filter(Boolean).join('\n\n'));
-  if (reply.text) {
+  if (reply.text && !panel.classList.contains('wake-chat')) {
     bubble.appendChild(document.createElement('br'));
     alertButton('📋 ចម្លង', () => window.pet.copy(chatText(reply.text)));
   }
@@ -755,7 +763,7 @@ async function onClip(wav) {
     if (id !== turnId || !heard || !wakeWord || busyTalking() || Date.now() < wakeAfter) return;
     hush(); // a pending background voice must not block the wake greeting
     music.pause();
-    setChat(true);
+    setChat(true,'wake');
     pendingWake = null;
     {
       if (heard.rest && replyLanguage === 'en') { await send(heard.rest); updateWake(); return; }
@@ -1536,7 +1544,7 @@ bubble.addEventListener('click', () => { if (!answering) bubble.hidden = true; }
 function closeOutside(){
   if(panel.hidden)return;
   panel.hidden=true;
-  panel.classList.remove('typing','keys');
+  panel.classList.remove('typing','keys','wake-chat');
   $('keyform').hidden=true;
   showLook(false);showSettings(false);showReminders(false);showDay(false);
   showStatus();

@@ -788,3 +788,20 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #care-later{background:var(--field);color:var(--ink);}
 #stack:has(#care-question:not([hidden])) #panel > form:not([hidden]):not(#form){max-height:270px;}
 
+
+
+/* Wake-word conversation: one clean chat field, voice/send, and answer above.
+   Opening Po manually still uses the regular controls and reminder toolbar. */
+#panel.wake-chat:not([hidden]) {
+ width:312px;max-width:94%;min-width:0;padding:8px;border-radius:22px;
+}
+#panel.wake-chat > :not(#form) {display:none !important;}
+#panel.wake-chat #form {gap:0;min-height:44px;position:relative;margin:0;padding:0;}
+#panel.wake-chat #chat-controls {width:100%;height:0;min-height:0;margin:0;padding:0;gap:0;overflow:visible;}
+#panel.wake-chat #chat-controls > :not(#mic):not(button[type="submit"]) {display:none !important;}
+#panel.wake-chat #form #input:not([hidden]) {display:block;width:100%;height:44px;padding-right:91px;margin:0;}
+#panel.wake-chat #form #mic {position:absolute;right:47px;top:4px;width:36px;height:36px;min-height:36px;}
+#panel.wake-chat #form button[type="submit"] {position:absolute;right:5px;top:4px;width:36px;height:36px;min-height:36px;}
+#panel.wake-chat #form:has(#input[hidden]) #mic {right:5px;}
+#panel.wake-chat #form:has(#input[hidden]) button[type="submit"] {display:none !important;}
+#panel.wake-chat #form #status:not([hidden]) {width:100%;min-height:44px;box-sizing:border-box;margin:0;padding-right:50px;}
