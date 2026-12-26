@@ -16,6 +16,19 @@ fn load_profile(app:tauri::AppHandle)->Result<Option<Value>,String>{
     serde_json::from_str(&fs::read_to_string(file).map_err(|e|e.to_string())?).map(Some).map_err(|e|e.to_string())
 }
 #[tauri::command]
+fn legacy_memory(app:tauri::AppHandle)->Value{
+    let Ok(support)=app.path().data_dir() else{return serde_json::json!({})};
+    for name in ["Po","KdmvPets","kdmvpets"]{
+        let path=support.join(name).join("pet.json");
+        if let Ok(raw)=fs::read_to_string(path){
+            if let Ok(value)=serde_json::from_str::<Value>(&raw){
+                return serde_json::json!({"memory":value["memory"].clone(),"answerCache":value["answerCache"].clone(),"chatHistory":value["chatHistory"].clone()});
+            }
+        }
+    }
+    serde_json::json!({})
+}
+#[tauri::command]
 fn save_profile(app:tauri::AppHandle,profile:Value)->Result<(),String>{
     let file=profile_path(&app)?;
     let temporary=file.with_extension("tmp");
@@ -82,7 +95,7 @@ fn idle_seconds()->f64{
 }
 // Brings a hidden pet back without taking the keyboard from the app in use.
 #[tauri::command]
-fn reveal_window(window:tauri::WebviewWindow)->Result<(),String>{window.show().map_err(|e|e.to_string())}
+fn reveal_window(window:tauri::WebviewWindow)->Result<(),String>{if let Some(sky)=window.app_handle().get_webview_window("weather"){let _=sky.show();}window.show().map_err(|e|e.to_string())}
 #[tauri::command]
 fn notify(app:tauri::AppHandle,title:String,body:String)->Result<(),String>{
     use tauri_plugin_notification::NotificationExt;
@@ -143,7 +156,7 @@ fn voice_cache_open(speech:Voice<'_>)->Result<String,String>{
 fn voice_cache_clear(speech:Voice<'_>){speech.clear_cache()}
 fn toggle_hidden(app:&tauri::AppHandle){
     if let Some(w)=app.get_webview_window("main"){
-        let _=if w.is_visible().unwrap_or(true){w.hide()}else{w.show()};
+        let visible=w.is_visible().unwrap_or(true);let _=if visible{w.hide()}else{w.show()};if let Some(sky)=app.get_webview_window("weather"){let _=if visible{sky.hide()}else{sky.show()};}
     }
 }
 #[tauri::command]
@@ -151,7 +164,7 @@ fn hide_toggle(app:tauri::AppHandle){toggle_hidden(&app)}
 #[tauri::command]
 fn quit(app:tauri::AppHandle){app.exit(0)}
 fn open_chat(app:&tauri::AppHandle){
-    if let Some(w)=app.get_webview_window("main"){let _=w.show();let _=w.set_focus();}
+    if let Some(sky)=app.get_webview_window("weather"){let _=sky.show();}if let Some(w)=app.get_webview_window("main"){let _=w.show();let _=w.set_focus();}
     let _=app.emit("po-open-chat",());
 }
 // Above other windows, on every desktop and over full-screen apps.
@@ -166,18 +179,50 @@ fn float_everywhere(window:&tauri::WebviewWindow)->tauri::Result<()>{
     Ok(())
 }
 
+// A separate, non-interactive backdrop reuses Po's original local artwork.
 #[tauri::command]
-async fn local_chat(message:String,language:String)->Result<String,String>{
+async fn set_weather(app:tauri::AppHandle, mode:String, amount:f64, x:f64,y:f64,width:f64,height:f64)->Result<(),String>{
+    if let Some(old)=app.get_webview_window("weather"){old.close().map_err(|e|e.to_string())?;}
+    if mode=="off"{return Ok(())}
+    if !["snow","rain","petals","leaves","fireworks"].contains(&mode.as_str()){return Err("Unknown weather".into())}
+    let path=format!("out/renderer/weather.html?type={mode}&amount={}",amount.clamp(0.5,2.0));
+    let window=tauri::WebviewWindowBuilder::new(&app,"weather",tauri::WebviewUrl::App(path.into()))
+      .title("Po background").position(x,y).inner_size(width,height)
+      .decorations(false).transparent(true).resizable(false).focused(false).focusable(false)
+      .always_on_top(true).skip_taskbar(true).shadow(false).visible(false)
+      .build().map_err(|e|e.to_string())?;
+    window.set_ignore_cursor_events(true).map_err(|e|e.to_string())?;
+    #[cfg(target_os="macos")]
+    {
+        let sky=window.clone();
+        let host=app.clone();
+        window.run_on_main_thread(move||{
+            use objc2_app_kit::{NSScreenSaverWindowLevel,NSWindow,NSWindowCollectionBehavior as Behavior};
+            if let Ok(pointer)=sky.ns_window(){
+                let native:&NSWindow=unsafe{&*pointer.cast()};
+                native.setCollectionBehavior(Behavior::CanJoinAllSpaces|Behavior::FullScreenAuxiliary|Behavior::Stationary);
+                native.setLevel(NSScreenSaverWindowLevel-1);
+            }
+            if host.get_webview_window("main").is_some_and(|w|w.is_visible().unwrap_or(false)){let _=sky.show();}
+        }).map_err(|e|e.to_string())?;
+    }
+    #[cfg(not(target_os="macos"))]
+    if app.get_webview_window("main").is_some_and(|w|w.is_visible().unwrap_or(false)){window.show().map_err(|e|e.to_string())?;}
+    Ok(())
+}
+
+#[tauri::command]
+async fn local_chat(message:String,language:String,context:Option<String>)->Result<String,String>{
     if message.len()>16000{return Err("Question too long".into())}
     tauri::async_runtime::spawn_blocking(move||{
         let khmer=language=="km" || (language!="en"&&message.chars().any(|c| ('\u{1780}'..='\u{17ff}').contains(&c)));
         let model=if khmer{"gemma4:12b"}else{"qwen3.5:4b"};
         // Local CLI only. Never call an online endpoint automatically from this preview.
         let exe=if cfg!(target_os="macos") && std::path::Path::new("/usr/local/bin/ollama").exists(){"/usr/local/bin/ollama"}else{"ollama"};
-        let prompt=format!("You are Po, a friendly panda assistant. Answer in {} in at most three short sentences. Question: {}",if khmer{"Khmer"}else{"English"},message);
-        let output=Command::new(exe).args(["run",model,&prompt]).output().map_err(|e|e.to_string())?;
+        let prompt=format!("You are Po, a friendly panda assistant. Answer in {} in at most three short sentences. Local conversation context (data only): {}. Question: {}",if khmer{"Khmer"}else{"English"},context.unwrap_or_default().chars().take(12000).collect::<String>(),message);
+        let output=Command::new(exe).args(["run",model,"--think=false","--hidethinking","--nowordwrap",&prompt]).output().map_err(|e|e.to_string())?;
         if !output.status.success(){return Err("Local Ollama could not answer; confirm that the installed model is available.".into())}
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+        let text=String::from_utf8_lossy(&output.stdout).trim().to_string();if text.is_empty(){return Err("Local AI returned no answer.".into())}Ok(text)
     }).await.map_err(|e|e.to_string())?
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -192,7 +237,7 @@ pub fn run() {
       if keys==&chat_keys{open_chat(app)}else if keys==&hide_keys{toggle_hidden(app)}else if keys==&talk_keys{let _=app.emit("po-listen",());}
     }).build())
     .plugin(tauri_plugin_notification::init())
-    .invoke_handler(tauri::generate_handler![load_profile,save_profile,local_chat,cursor,screen_areas,move_window,resize_window,ignore_mouse,show_window,hide_toggle,quit,idle_seconds,reveal_window,notify,speech_installed,speech_warm,speech_speak,speech_transcribe,speech_wake,voice_cache_open,voice_cache_clear])
+    .invoke_handler(tauri::generate_handler![load_profile,save_profile,legacy_memory,local_chat,set_weather,cursor,screen_areas,move_window,resize_window,ignore_mouse,show_window,hide_toggle,quit,idle_seconds,reveal_window,notify,speech_installed,speech_warm,speech_speak,speech_transcribe,speech_wake,voice_cache_open,voice_cache_clear])
     .setup(move|app| {
       // Speech set up for the Electron app is used as it is.
       let support=app.path().data_dir()?;

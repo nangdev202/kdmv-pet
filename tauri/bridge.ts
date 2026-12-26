@@ -10,7 +10,7 @@ const api=(window as any).__TAURI__;
 const invoke=(cmd:string,args:Record<string,any>={})=>api.core.invoke(cmd,args);
 const subscribers=new Map<string,Array<(x:any)=>void>>();
 const emit=(channel:string,payload?:any)=>{for(const handler of subscribers.get(channel)||[])handler(payload);};
-const initial={petName:'Po',kind:'panda',stats:freshStats(),theme:'mint',color:'#8fd6b1',second:'#ffffff',pattern:'none',surface:'auto',style:'',build:'slim',size:1,accessory:'none',chosen:'none',weather:'snow',food:'bamboo',level:1,rewards:{},activity:'calm',effect:'sparkles',threeD:true,sleeping:false,fullChat:false,sounds:true,walking:true,follow:false,stayPut:true,perch:null as Point|null,settings:{replyIn:'km',engine:'standard',wakeWord:false,useModels:true,skillEvery:0,stayPut:true,effect:'sparkles',musicMoodMode:'auto',musicEvery:0,singEvery:0,singVoice:false,nightSleep:true,sleepStart:22,sleepEnd:6,...VOICE_DEFAULTS,...DAILY_DEFAULTS},...VOICE_DEFAULTS,...DAILY_DEFAULTS,wakeWord:false,voiceVersion:0,reminders:[] as any[],todos:[] as any[],countdowns:[] as any[],today:{},answerCache:[],chatHistory:[]};
+const initial={petName:'Po',kind:'panda',stats:freshStats(),theme:'mint',color:'#8fd6b1',second:'#ffffff',pattern:'none',surface:'auto',style:'',build:'slim',size:1,accessory:'none',chosen:'none',weather:'snow',weatherAmount:1,memory:[] as string[],legacyMemoryImported:false,food:'bamboo',level:1,rewards:{},activity:'calm',effect:'sparkles',threeD:true,sleeping:false,fullChat:false,sounds:true,walking:true,follow:false,stayPut:true,perch:null as Point|null,settings:{replyIn:'km',engine:'standard',wakeWord:false,useModels:true,skillEvery:0,stayPut:true,effect:'sparkles',musicMoodMode:'auto',musicEvery:0,singEvery:0,singVoice:false,nightSleep:true,sleepStart:22,sleepEnd:6,...VOICE_DEFAULTS,...DAILY_DEFAULTS},...VOICE_DEFAULTS,...DAILY_DEFAULTS,wakeWord:false,voiceVersion:0,reminders:[] as any[],todos:[] as any[],countdowns:[] as any[],today:{},answerCache:[],chatHistory:[]};
 let state:any={...initial,settings:{...initial.settings}},battery:any=null,chatOpen=false,wakeUntil=0;
 // A friendly companion stays cheerful at rest; needs remain tracked separately.
 const companionMood=()=>{const current=mood(state.stats);return ['sad','bored','hungry','idle','content'].includes(current)?'happy':current;};
@@ -37,10 +37,19 @@ function point(cursor:Point){
 }
 window.addEventListener('pointerdown',()=>{pressed=true;},true);
 for(const type of ['pointerup','pointercancel'])window.addEventListener(type,()=>{pressed=false;},true);
+let weatherKey='';
+async function updateWeather(){
+ const area=areas[0];if(!area)return;
+ const month=new Date().getMonth()+1;
+ const mode=state.weather==='season'?(month===12||month<=2?'snow':month<=5?'petals':month<=10?'rain':'leaves'):state.weather;
+ const key=JSON.stringify([mode,state.weatherAmount,area]);if(weatherKey===key)return;
+ weatherKey=key;
+ try{await invoke('set_weather',{mode,amount:Number(state.weatherAmount)||1,...area});}catch(e){weatherKey='';console.warn('Po background',e);}
+}
 let ticks=0;
 async function runDesktop(){
  try{
-  if(ticks++%60===0)areas=await invoke('screen_areas');
+  if(ticks++%60===0){areas=await invoke('screen_areas');void updateWeather();}
   const cursor=await cursorAt();
   if(!hidden&&areas.length){
    desktop.frame(cursor);point(cursor);
@@ -93,6 +102,7 @@ function change(key:string,value:any){
  if(key==='walking'||key==='follow')desktop.stop();
  if(key==='stayPut'&&!value)state.perch=null;
  if(key==='size')applySize();
+ if(key==='weather'||key==='weatherAmount')void updateWeather();
  update();save();void trayMenu();
 }
 function trick(name:string){
@@ -123,6 +133,7 @@ function menuItems():any[]{
   {text:'Movement',items:[choice('Activity','activity',{Calm:'calm',Normal:'normal',Lively:'lively'}),line,check('Walk around','walking'),check('Follow my mouse','follow'),check('Stay where I put it','stayPut'),{text:'Send back to the bottom',action:()=>change('perch',null)}]},
   ...dailyMenu(),
   line,
+  {text:'Weather',items:[choice('Scene','weather',{Snow:'snow',Rain:'rain',Petals:'petals',Leaves:'leaves',Fireworks:'fireworks',Season:'season',Off:'off'}),choice('Amount','weatherAmount',{Light:0.5,Normal:1,Heavy:2})]},
   choice('Size','size',{Small:0.8,Normal:1,Large:1.25}),
   {text:'Customize Po & styles…',action:()=>{openChat();emit('open-look');}},
   {text:'All settings…',action:()=>openChat('')},
@@ -145,12 +156,33 @@ const pet:any={
  on(channel:string,handler:(x:any)=>void){subscribers.set(channel,[...(subscribers.get(channel)||[]),handler]);},
  async ready(){try{const old=await invoke('load_profile');if(old)state={...initial,...old,settings:{...initial.settings,...old.settings,wakeWord:Boolean(old.wakeWord)}};
  // Voice was not there before, so a profile from then takes its usual settings.
- if(old&&!old.voiceVersion){Object.assign(state,VOICE_DEFAULTS);Object.assign(state.settings,VOICE_DEFAULTS);}state.voiceVersion=1;}catch(error){unreadable=true;console.error(error);}speechInstalled=await invoke('speech_installed');if(state.wakeWord)warm('en-US');areas=await invoke('screen_areas');desktop.start();applySize();ignoreMouse(true);void runDesktop();startDaily();void trayMenu();update();emit('alert',{text:'ប៉ូ នៅទីនេះហើយ។',quiet:true});if(unreadable)emit('alert',{text:'⚠️ The saved profile could not be read. Changes will not be saved.',quiet:true});},
+ if(old&&!old.voiceVersion){Object.assign(state,VOICE_DEFAULTS);Object.assign(state.settings,VOICE_DEFAULTS);}state.voiceVersion=1;
+ if(!state.legacyMemoryImported){
+   const previous=await invoke('legacy_memory');
+   const arr=(v:any)=>Array.isArray(v)?v:[];
+   state.memory=[...new Set([...arr(state.memory),...arr(previous.memory)].filter(x=>typeof x==='string'))].slice(0,30);
+   state.answerCache=[...new Map([...arr(previous.answerCache),...arr(state.answerCache)].filter(x=>x&&x.key&&x.text).map(x=>[x.key,x])).values()].sort((a:any,b:any)=>b.at-a.at).slice(0,120);
+   state.chatHistory=[...new Map([...arr(previous.chatHistory),...arr(state.chatHistory)].filter(x=>x&&['user','assistant'].includes(x.role)&&typeof x.content==='string').map(x=>[JSON.stringify([x.role,x.at,x.content]),x])).values()].sort((a:any,b:any)=>a.at-b.at).slice(-400);
+   state.legacyMemoryImported=true;save();
+ }
+ }catch(error){unreadable=true;console.error(error);}speechInstalled=await invoke('speech_installed');if(state.wakeWord)warm('en-US');areas=await invoke('screen_areas');desktop.start();applySize();ignoreMouse(true);void runDesktop();startDaily();void trayMenu();update();emit('alert',{text:'ប៉ូ នៅទីនេះហើយ។',quiet:true});if(unreadable)emit('alert',{text:'⚠️ The saved profile could not be read. Changes will not be saved.',quiet:true});},
  chatOpen(open:boolean){chatOpen=open;if(open){wake();desktop.stop();}},
- async chat(message:string){const lang=state.settings.replyIn;const reply=quickReply(message,{now:new Date(),language:lang,battery,name:'Po'});
+ async chat(message:string){const lang=state.settings.replyIn;const reply=quickReply(message,{now:new Date(),language:lang,battery,name:state.petName});
    if(reply){record(message,{text:reply});return {text:reply,emotion:'happy',quick:true};}
+   const facts=Array.isArray(state.memory)?state.memory:(state.memory=[]);
+   const fact=message.match(/^(?:remember that|remember|សូមចងចាំថា|ចងចាំថា)\s*(.+)$/iu)?.[1];
+   if(fact){
+     const clean=fact.trim().slice(0,150);
+     if(/password|api.?key|ពាក្យសម្ងាត់/i.test(clean))return {text:lang==='en'?'I cannot save secrets.':'ខ្ញុំមិនរក្សាទុកពាក្យសម្ងាត់ទេ។',quick:true,emotion:'curious'};
+     if(clean&&!facts.includes(clean)){facts.push(clean);if(facts.length>30)facts.shift();}
+     const text=lang==='en'?'I will remember that.':'បាទ ខ្ញុំចងចាំរឿងនេះហើយ។';record(message,{text});return {text,emotion:'happy',quick:true};
+   }
+   if(/^(?:what do you remember|what have you remembered|តើអ្នកចងចាំអ្វីខ្លះ|ចងចាំអ្វីខ្លះ)[?។]?$/iu.test(message.trim())){
+     const text=facts.length?facts.join('\n'):(lang==='en'?'I have no saved facts yet.':'ខ្ញុំមិនទាន់មានព័ត៌មានដែលអ្នកបានឱ្យចងចាំទេ។');
+     return {text,emotion:'happy',quick:true};
+   }
    const saved=lookupAnswer(state.answerCache,message,lang);if(saved){record(message,saved);return {...saved,quick:true};}
-   try {const text=await invoke('local_chat',{message,language:lang}); const result={text,emotion:'happy'};state.answerCache=rememberAnswer(state.answerCache,message,lang,result);record(message,result);return result;}catch(error){return {text:'AI Local មិនទាន់អាចឆ្លើយបាន៖ '+String(error),emotion:'sad'};}
+   try {const text=await invoke('local_chat',{message,language:lang,context:JSON.stringify({facts,history:state.chatHistory.slice(-16)})}); const result={text,emotion:'happy'};state.answerCache=rememberAnswer(state.answerCache,message,lang,result);record(message,result);return result;}catch(error){return {text:'AI Local មិនទាន់អាចឆ្លើយបាន៖ '+String(error),emotion:'sad'};}
  },
  care(action:string){if(action==='wake-pet'){wake();action='pet';}else if(state.sleeping&&action!=='pet')wake();if(tooTired(state.stats,action)){emit('react','tired');return false;}state.stats=act(state.stats,action);if(action==='water')emit('alert',{text:`💧 ${daily.count('water')}/8`,quiet:true});emit('react',action==='feed'?'eating':action==='play'?'happy':'love');update();save();return true;},
  setSetting(key:string,value:any){if(!(key in state.settings))return;if(key==='engine'&&value!=='standard'){notReady('Gemini voice');update();return;}change(key,value);},

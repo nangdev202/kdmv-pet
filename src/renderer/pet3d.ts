@@ -745,11 +745,16 @@ const list: string = './models/index.js';
 import(list).then(({ default: kinds }) => {
   for (const kind of kinds) available.add(kind);
   styleKey = '';
-});
+  if (!available.has('panda') && creature.dataset.kind==='panda') creature.dataset.load='failed';
+}).catch(error => { console.warn('Po model list', error); creature.dataset.load='failed'; });
+setTimeout(() => { if (creature.dataset.load==='pending') creature.dataset.load='failed'; }, 20000);
 function fetchModel(kind: string) {
   if (!available.has(kind) || loading.has(kind) || creature.dataset.models === 'false') return;
   loading.add(kind);
-  loadModel(kind).catch((error) => console.error(`model ${kind}:`, error));
+  loadModel(kind).catch((error) => {
+    console.error(`model ${kind}:`, error);
+    if (creature.dataset.kind===kind) creature.dataset.load='failed';
+  });
 }
 
 // Without a style a model keeps its own colours. A ready-made style recolours it, eyes, hooves and horns aside.
@@ -1979,7 +1984,7 @@ function animate(now) {
 let last = 0;
 function ready3D(ready: boolean) {
   window.pet3dReady = ready;
-  if (!ready) creature.dataset.load = 'ready';
+  if (!ready) creature.dataset.load = 'failed';
   window.dispatchEvent(new Event('po-3d-state'));
 }
 canvas.addEventListener('webglcontextlost', (event) => {

@@ -565,6 +565,16 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 .ambient-controls { display:flex; flex-direction:column; gap:5px; }
 .ambient-controls small { opacity:.8; font-size:10px; line-height:1.35; }
 
-/* Keep the 2D fallback visible if the 3D model is still loading. */
+/* The approved Panda loads before any character is displayed; show a small status,
+   never the older procedural model during startup. */
+#creature[data-load="pending"] #pet2d, #creature[data-load="pending"] #pet3d,
+#creature[data-load="failed"] #pet2d, #creature[data-load="failed"] #pet3d { visibility:hidden; }
+#creature[data-load="pending"]::after, #creature[data-load="failed"]::after {
+  position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
+  white-space:nowrap; background:#26384eeb; color:#fff; padding:7px 12px;
+  border-radius:12px; font-size:12px; pointer-events:none; content:"កំពុងផ្ទុកប៉ូ…";
+}
+#creature[data-load="failed"]::after { content:"ប៉ូមិនទាន់ផ្ទុករូបបាន"; }
+
 
 #settings-tabs button.selected {background:#314c67;color:#fff;box-shadow:0 1px 4px #0003}
