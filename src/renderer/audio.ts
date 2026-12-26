@@ -3,12 +3,13 @@
 const voiceIO = (() => {
   const RATE = 16000;
   const MAX_MS = 30000;
-  const QUIET_MS = 1500; // stop this long after the user stops talking
+  const QUIET_MS = 1100; // stop this long after the user stops talking
   const NO_SPEECH_MS = 12000;
   const LOUD = 0.02;
 
   let recording = null;
   let recordingId = 0;
+  let prepared: {stream:MediaStream;context:AudioContext;node:ScriptProcessorNode;source:MediaStreamAudioSourceNode}|null=null;
   let player = null;
   let playbackId = 0;
   let nativeStop:Promise<any>=Promise.resolve();
@@ -65,17 +66,20 @@ const voiceIO = (() => {
 
   async function record(onLevel: (level: number) => void = () => {}) {
     const id = ++recordingId;
-    const context = new AudioContext();
+    // Reuse the wake listener's live audio stream and processor. No second
+    // permission/device startup after the acknowledgement is spoken.
+    const warm=prepared;prepared=null;
+    const context = warm?.context||new AudioContext();
     const unlocked=resumeAudio(context).catch(()=>{});
-    let stream:MediaStream;
+    let stream:MediaStream=warm?.stream;
 
     let timer: ReturnType<typeof setTimeout>;
     try {
-      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      if(!stream)stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
       if (id !== recordingId) return null;
       await unlocked;await resumeAudio(context);
       if (id !== recordingId) return null;
-      const processor = context.createScriptProcessor(2048, 1, 1);
+      const processor = warm?.node||context.createScriptProcessor(2048, 1, 1);
       const pieces: Float32Array[] = [];
       let count = 0, lastLoud = 0;
       const started = Date.now();
@@ -92,8 +96,7 @@ const voiceIO = (() => {
           if (lastLoud ? now-lastLoud > QUIET_MS : now-started > NO_SPEECH_MS) resolve();
         };
       });
-      context.createMediaStreamSource(stream).connect(processor);
-      processor.connect(context.destination);
+      if(!warm){context.createMediaStreamSource(stream).connect(processor);processor.connect(context.destination);}
       await stopped;
       processor.disconnect();
       if (id !== recordingId || !lastLoud || !count) return null;
@@ -103,13 +106,14 @@ const voiceIO = (() => {
     } finally {
       clearTimeout(timer);
       stream?.getTracks().forEach(track=>track.stop());
+      if(warm){warm.node.onaudioprocess=null;warm.source.disconnect();}
       if (context) void context.close();
       if (id === recordingId) recording=null;
     }
   }
 
   function stopRecording() { recording?.stop(); }
-  function cancelRecording() { recordingId++; recording?.stop(); recording = null; }
+  function cancelRecording() { recordingId++; recording?.stop(); recording = null; discardPrepared(); }
 
   function stopPlaying() {
     playbackId++;
@@ -217,7 +221,7 @@ const voiceIO = (() => {
   let ears = null;
 
   async function startWake(onClip) {
-    if (ears) return;
+    if (ears || prepared) return;
     const mine: any = ears = {};
     try {
       mine.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -228,7 +232,7 @@ const voiceIO = (() => {
     mine.context = new AudioContext();
     try{await resumeAudio(mine.context);}catch(error){if(ears===mine)ears=null;release(mine);throw error;}
     if (ears !== mine) return release(mine); // switched off while the microphone was opening
-    const node = mine.context.createScriptProcessor(2048, 1, 1);
+    const node = mine.node = mine.context.createScriptProcessor(2048, 1, 1);
     let before = []; // a little sound from before the voice got loud
     let clip = null;
     let quiet = 0;
@@ -252,19 +256,32 @@ const voiceIO = (() => {
       before = [];
       onClip(toWav(resample(samples,mine.context.sampleRate)));
     };
-    mine.context.createMediaStreamSource(mine.stream).connect(node);
+    mine.source=mine.context.createMediaStreamSource(mine.stream);mine.source.connect(node);
     node.connect(mine.context.destination); // it only runs while connected; it outputs silence
   }
 
   function release(old) {
+    if(old.node){old.node.onaudioprocess=null;old.node.disconnect();}
+    old.source?.disconnect();
     old.stream?.getTracks().forEach((track) => track.stop());
     old.context?.close();
   }
+
+  // Transfer the already-running microphone from wake detection to the
+  // next user recording. During Po's greeting, frames are neither collected
+  // nor transcribed, so it will not mistake its own voice for a command.
+  function prepareWakeRecording(){
+    if(prepared)return true;
+    if(!ears?.stream||!ears?.node||!ears?.source||ears.context?.state!=='running')return false;
+    const ready=ears;ears=null;ready.node.onaudioprocess=null;prepared=ready;
+    return true;
+  }
+  function discardPrepared(){if(prepared){release(prepared);prepared=null;}}
 
   function stopWake() {
     if (ears) release(ears);
     ears = null;
   }
 
-  return { chime, record, stopRecording, cancelRecording, play, speakLocal, stopPlaying, toWav, startWake, stopWake };
+  return { chime, record, stopRecording, cancelRecording, play, speakLocal, stopPlaying, toWav, startWake, stopWake, prepareWakeRecording, discardPrepared };
 })();

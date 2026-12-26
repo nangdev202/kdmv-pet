@@ -4,6 +4,7 @@ import * as planner from './reminders.js';
 import * as countdowns from './countdowns.js';
 import { createMonitor } from './alerts.js';
 import { toKhmer } from './khmer.js';
+import {healthRecord,syncHealthToday,recordHealth,healthIntent,healthResponse,healthDateKey,MEAL_IDS} from './health-memory.js';
 
 export const MOST_TODOS = 30;
 export const PET_WATER_LIMIT=8;
@@ -92,6 +93,52 @@ export function startupReview(data:any,now:number,language='km'):string{
   return parts.length?(en?'I checked your reminders. ':'ខ្ញុំបានពិនិត្យការរំលឹករបស់អ្នកហើយ។ ')+parts.join(' '):(en?'I checked your reminders. There is nothing due right now.':'ខ្ញុំបានពិនិត្យការរំលឹកហើយ។ មិនមានអ្វីដល់ម៉ោងនៅពេលនេះទេ។');
 }
 
+// Read-only spoken planner questions. The local records are the source of
+// truth, not the general language model or its cached answers.
+export type PlannerQuestion='today'|'all'|'next'|'tomorrow'|'tasks';
+export function plannerQuestion(message:string):PlannerQuestion|null{
+ const s=message.trim().toLowerCase().replace(/^(?:hey\s+po|po|ប៉ូ|ពូ)[,៖។:\s]*/iu,'');
+ if(/(?:លុប|បន្ថែម|បង្កើត|កំណត់ម៉ោង|ប្តូរ|បិទ|delete|add|create|schedule|cancel|turn off)/iu.test(s))return null;
+ const ask=/អ្វីខ្លះ|អ្វី|ម៉េច|ប៉ុន្មាន|មិនទាន់|នៅសល់|រួច|បញ្ជី|បន្ទាប់|what|which|list|show|how many|pending|next|remaining|left/iu.test(s);
+ if(/កិច្ចការ|ការងារ(?:ប្រចាំថ្ងៃ|ត្រូវធ្វើ)|to.do|tasks?/iu.test(s)&&ask&&!/រំលឹក|reminder/iu.test(s))return 'tasks';
+ if(!/រំលឹក|reminders?|alarms?/iu.test(s))return null;
+ if(/បន្ទាប់|next/iu.test(s))return 'next';
+ if(/ស្អែក|tomorrow/iu.test(s)&&ask)return 'tomorrow';
+ if(/ថ្ងៃនេះ|today|មិនទាន់|នៅសល់|pending|remaining|left/iu.test(s)&&ask)return 'today';
+ if(ask||/^(?:list reminders|reminders|ការរំលឹក|បញ្ជីរំលឹក)[?។]?$/iu.test(s))return 'all';
+ return null;
+}
+export function plannerResponse(data:any,now:number,kind:PlannerQuestion,language='km'):string{
+ const en=language==='en',today=new Date(now),start=new Date(now),end=new Date(now);
+ start.setHours(0,0,0,0);end.setHours(24,0,0,0);
+ const tomorrowEnd=new Date(end);tomorrowEnd.setDate(tomorrowEnd.getDate()+1);
+ const tasks=(Array.isArray(data.todos)?data.todos:[]).filter(t=>typeof t.text==='string'&&t.text.trim()).map(t=>t.text.slice(0,90));
+ if(kind==='tasks')return tasks.length?(en?`You have ${tasks.length} unfinished tasks: `:`អ្នកមានកិច្ចការ ${tasks.length} ដែលមិនទាន់រួច៖ `)+tasks.slice(0,8).join('។ ')+(tasks.length>8?(en?' and more.':' និងការងារផ្សេងទៀត។'):'។'):(en?'You have no unfinished tasks.':'អ្នកមិនមានកិច្ចការដែលមិនទាន់រួចទេ។');
+ const customRows=(Array.isArray(data.reminders)?data.reminders:[]).filter(r=>Number.isFinite(r.at)).map(r=>({at:kind==='tomorrow'&&r.at<end.getTime()?planner.after(r,end.getTime()-1):r.at,title:String(r.text||'').slice(0,80),custom:true})).filter(r=>Number.isFinite(r.at));
+ const rows=[...customRows,
+ ...routineSchedule(data,kind==='tomorrow'?end.getTime():now).filter(r=>r.enabled).map(r=>({at:r.at,title:en?({wake:'wake up',exercise:'exercise',bed:'bedtime'})[r.id]:r.title,custom:false}))].sort((a,b)=>a.at-b.at);
+ const selected=kind==='today'?rows.filter(r=>r.at<end.getTime()&&(r.custom||r.at>=start.getTime())):kind==='tomorrow'?rows.filter(r=>r.at>=end.getTime()&&r.at<tomorrowEnd.getTime()):kind==='next'?rows.filter(r=>r.at>=now).slice(0,1):rows;
+ const format=(r:{at:number,title:string})=>{
+  const d=new Date(r.at),clock=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false}).format(d);
+  const date=d.toDateString()===today.toDateString()?'':d.toLocaleDateString(en?'en-US':'km-KH',{day:'numeric',month:'short'})+' ';
+  const overdue=r.at<now?(en?' (due)':' (ដល់ម៉ោងហើយ)'):'';
+  return `${r.title} ${en?'at':'នៅម៉ោង'} ${date}${clock}${overdue}`;
+ };
+ const parts:string[]=[];
+ if(selected.length)parts.push((en?`${selected.length} ${kind==='next'?'next reminder':'pending reminders'}: `:`មានការរំលឹក ${selected.length} ដែលរង់ចាំ៖ `)+selected.slice(0,7).map(format).join('។ ')+(selected.length>7?(en?' and more.':' និងការរំលឹកផ្សេងទៀត។'):'។'));
+ else parts.push(en?'No reminders are pending for that period.':'មិនមានការរំលឹកដែលកំពុងរង់ចាំសម្រាប់ពេលនេះទេ។');
+ if(kind==='today'){
+  const health=healthRecord(data,now)??{water:0,meals:{}};
+  if(data.waterMinutes===60&&health.water<HUMAN_WATER_GOAL)parts.push(en?`Water: ${health.water} of ${HUMAN_WATER_GOAL} confirmed.`:`ផឹកទឹកបានកត់ត្រា ${health.water} ក្នុងចំណោម ${HUMAN_WATER_GOAL} ដង។`);
+  if(data.mealReminders!==false){
+    const pending=meals.filter(m=>!Object.hasOwn(health.meals,m.kind)).map(m=>({id:m.kind,km:m.kind==='meal-breakfast'?'ព្រឹក':m.kind==='meal-lunch'?'ថ្ងៃ':'ល្ងាច',en:m.kind==='meal-breakfast'?'breakfast':m.kind==='meal-lunch'?'lunch':'dinner'}));
+    if(pending.length)parts.push(en?'Meals not yet confirmed: '+pending.map(x=>x.en).join(', ')+'.':'អាហារដែលមិនទាន់បញ្ជាក់ថារួច៖ '+pending.map(x=>x.km).join(' និង ')+'។');
+  }
+  if(tasks.length)parts.push(en?`Unfinished tasks: ${tasks.slice(0,4).join(', ')}.`:`ការងារមិនទាន់រួច៖ ${tasks.slice(0,4).join(' និង ')}។`);
+ }
+ return parts.join(' ');
+}
+
 export function createDaily(host: DailyHost) {
   const monitor = createMonitor();
   let focus: { kind: 'focus' | 'break'; minutes: number; until: number } | null = null;
@@ -109,9 +156,7 @@ export function createDaily(host: DailyHost) {
   function todayCare(){
     const data=host.data(),day=new Date(host.now()).toDateString();
     if(data.today?.date!==day)data.today={date:day};
-    data.today.healthCare??={waterConfirmed:0,waterSlot:-1,mealDone:{},mealLastAt:{}};
-    data.today.healthCare.mealDone??={};data.today.healthCare.mealLastAt??={};
-    return data.today.healthCare;
+    return syncHealthToday(data,host.now());
   }
   function cancelExpired(){
     const now=host.now(),day=new Date(now).toDateString(),data=host.data(),health=todayCare();
@@ -251,10 +296,27 @@ export function createDaily(host: DailyHost) {
       if(done){
         careQuestions.delete(id);
         host.cancelCareQuestion?.(id,acknowledge?(host.data().settings?.replyIn==='en'?'Great!':'ល្អណាស់!'):'',!acknowledge||Boolean(host.data().quiet));
-        if(q.kind==='water'){petWaterStatus();count('water');const health=todayCare();health.waterConfirmed=Math.min(HUMAN_WATER_GOAL,Number(health.waterConfirmed||0)+1);host.save();}
-        else if(q.kind.startsWith('meal-')){todayCare().mealDone[q.kind]=true;host.save();}
+        if(q.kind==='water'){petWaterStatus();count('water');todayCare();recordHealth(host.data(),host.now(),'water');host.save();}
+        else if(MEAL_IDS.includes(q.kind as any)){todayCare();recordHealth(host.data(),host.now(),q.kind as any);host.save();}
       }else if(!q.scheduled){q.retryMs=CARE_LATER_RETRY_MS;q.nextAt=host.now()+q.retryMs;}
       return true;
+    },
+    // Typed and spoken health questions use this local diary before any AI model.
+    healthConversation(message:string,language:string){
+      const intent=healthIntent(message,host.now());if(!intent)return null;
+      if(intent.operation==='query')return healthResponse(healthRecord(host.data(),intent.when),intent.kind,intent.yesterday,language);
+      todayCare();
+      const current=healthDateKey(intent.when)===healthDateKey(host.now());
+      const q=current?[...careQuestions.values()].find(x=>x.kind===intent.kind):undefined;
+      if(q&&intent.quantity===1&&!intent.total){
+        this.answerCareQuestion(q.id,true,false);
+      }else{
+        recordHealth(host.data(),host.now(),intent.kind as any,intent.quantity,intent.total,intent.when);
+        if(q){careQuestions.delete(q.id);host.cancelCareQuestion?.(q.id,'',true);}
+        if(current&&intent.kind==='water')todayCare().waterSlot=new Date(host.now()).getHours();
+        host.save();cancelExpired();
+      }
+      return healthResponse(healthRecord(host.data(),intent.when),intent.kind,intent.yesterday,language,true);
     },
     // An unambiguous spoken or typed confirmation answers the last care question.
     // Explicit water/meal names select that question even after the card is hidden.

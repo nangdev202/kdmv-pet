@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import threading
+import time
 import wave
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -33,7 +34,7 @@ def hear_khmer(samples):
     if khmer_ears is None:
         device = "mps" if torch.backends.mps.is_available() else "cpu"
         khmer_ears = pipeline("automatic-speech-recognition", model=HEAR_KHMER, device=device)
-    result = khmer_ears({"raw": samples, "sampling_rate": 16000}, generate_kwargs={"language": "km", "task": "transcribe"})
+    result = khmer_ears({"raw": samples, "sampling_rate": 16000}, generate_kwargs={"language": "km", "task": "transcribe", "num_beams": 1, "max_new_tokens": 256})
     return result["text"].strip()
 
 
@@ -85,6 +86,7 @@ class Handler(BaseHTTPRequestHandler):
         if not TOKEN or self.headers.get("X-Token") != TOKEN:
             self.send_error(403)
             return
+        started = time.perf_counter()
         try:
             body = self.rfile.read(int(self.headers["Content-Length"]))
             path, _, language = self.path.partition("?language=")
@@ -101,8 +103,8 @@ class Handler(BaseHTTPRequestHandler):
             print(f"speech failed: {error!r}", file=sys.stderr, flush=True)
             self.send_error(500)
             return
-        if path in ("/transcribe", "/speak"):
-            print(f"speech {path} succeeded", file=sys.stderr, flush=True)
+        if path in ("/transcribe", "/speak", "/wake", "/warm"):
+            print(f"speech {path} succeeded in {time.perf_counter()-started:.2f}s", file=sys.stderr, flush=True)
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(reply)))

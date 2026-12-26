@@ -89,3 +89,10 @@ test('every startup greeting introduces Po as the daily assistant',()=>{
  }
  assert.match(startupGreeting(new Date(2026,11,26,7),'en'),/I am Po, your daily assistant!/);
 });
+
+test('recognises shortened and naturally spoken Khmer time queries before model/cache',()=>{
+ const c={now:new Date(2026,11,26,17,23),language:'km',name:'Po',battery:null};
+ for(const q of ['នេះម៉ោងប៉ុន្មានហើយ?','តើពេលនេះម៉ោងប៉ុន្មានហើយ','ប៉ូ តើពេលនេះ ម៉ោងប៉ុន្មាន ហើយ?','ឥលូវម៉ោងប៉ុន្មាន','ម៉ោងប៉ុន្មានហើយ'])assert.match(quickReply(q,c),/17:23/);
+ assert.equal(quickReply('ថ្ងៃស្អែកម៉ោងប៉ុន្មាន',c),null);
+ assert.match(quickReply('តើថ្ងៃនេះជាថ្ងៃអ្វី?',c),/២០២៦|2026|២រោច/);
+});

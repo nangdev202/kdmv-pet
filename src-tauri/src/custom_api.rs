@@ -30,13 +30,13 @@ pub fn local(folder:&Path,base:&str,model:&str,use_key:bool,message:&str,languag
     let model=validate_model(model)?;
     let key=if use_key{Some(crate::credentials::load(folder,"custom-local")?)}else{None};
     if key.as_ref().is_some_and(|s|s.chars().any(char::is_control)){return Err("Invalid local API key".into())}
-    let body=json!({"model":model,"messages":[{"role":"system","content":format!("You are Po, a friendly panda assistant. Answer briefly in {}.",if language=="en"{"English"}else{"Khmer"})},{"role":"user","content":message}],"max_tokens":512,"stream":false}).to_string();
+    let body=json!({"model":model,"messages":[{"role":"system","content":format!("You are Po, a friendly panda assistant. Answer briefly in {}.",if language=="en"{"English"}else{"Khmer"})},{"role":"user","content":message}],"max_tokens":128,"stream":false}).to_string();
     // All arguments containing the key and text travel through stdin, not process args.
     // The URL is canonical loopback, proxies/redirects are disabled and curlrc is ignored.
     let quote=|s:&str|serde_json::to_string(s).unwrap_or_default();
     let mut config=format!("url = {}\nheader = {}\ndata-binary = {}\n",quote(&url),quote("Content-Type: application/json"),quote(&body));
     if let Some(key)=key{config.push_str(&format!("header = {}\n",quote(&format!("Authorization: Bearer {key}"))));}
-    let mut child=Command::new(if cfg!(windows){"curl.exe"}else{"/usr/bin/curl"}).args(["--disable","--silent","--fail","--noproxy","*","--proto","=http","--max-time","60","--max-redirs","0","--config","-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_|"Local custom API unavailable")?;
+    let mut child=Command::new(if cfg!(windows){"curl.exe"}else{"/usr/bin/curl"}).args(["--disable","--silent","--fail","--noproxy","*","--proto","=http","--connect-timeout","2","--max-time","15","--max-redirs","0","--config","-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_|"Local custom API unavailable")?;
     child.stdin.take().ok_or("Local request unavailable")?.write_all(config.as_bytes()).map_err(|_|"Local request failed")?;
     let o=child.wait_with_output().map_err(|_|"Local request failed")?;
     if !o.status.success(){return Err("Local custom API could not answer".into())}

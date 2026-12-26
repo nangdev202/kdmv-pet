@@ -805,3 +805,110 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #panel.wake-chat #form:has(#input[hidden]) #mic {right:5px;}
 #panel.wake-chat #form:has(#input[hidden]) button[type="submit"] {display:none !important;}
 #panel.wake-chat #form #status:not([hidden]) {width:100%;min-height:44px;box-sizing:border-box;margin:0;padding-right:50px;}
+
+/* Light frosted conversation glass. Keep the tool/settings panels readable;
+   only the chat field, speech bubbles and voice status get the airy surface. */
+:root{
+ --chat-glass:rgb(30 35 49 / .64);
+ --chat-wake-glass:rgb(30 35 49 / .53);
+ --chat-input-glass:rgb(255 255 255 / .075);
+ --chat-edge:rgb(255 255 255 / .22);
+ --chat-glass-shadow:0 3px 12px rgb(0 0 0 / .14),inset 0 1px 0 rgb(255 255 255 / .10);
+ --chat-text-shadow:0 1px 3px rgb(0 0 0 / .38);
+}
+:root[data-ui-theme="light"]{
+ --chat-glass:rgb(251 253 255 / .69);
+ --chat-wake-glass:rgb(251 253 255 / .58);
+ --chat-input-glass:rgb(255 255 255 / .29);
+ --chat-edge:rgb(255 255 255 / .62);
+ --chat-glass-shadow:0 3px 12px rgb(40 53 67 / .12),inset 0 1px 0 rgb(255 255 255 / .30);
+ --chat-text-shadow:0 1px 2px rgb(255 255 255 / .55);
+}
+@media (prefers-color-scheme:light){
+ :root:not([data-ui-theme="dark"]){
+  --chat-glass:rgb(251 253 255 / .69);
+  --chat-wake-glass:rgb(251 253 255 / .58);
+  --chat-input-glass:rgb(255 255 255 / .29);
+  --chat-edge:rgb(255 255 255 / .62);
+  --chat-glass-shadow:0 3px 12px rgb(40 53 67 / .12),inset 0 1px 0 rgb(255 255 255 / .30);
+  --chat-text-shadow:0 1px 2px rgb(255 255 255 / .55);
+ }
+}
+#bubble,#stack > #status:not([hidden]),#panel:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning){
+ background:var(--chat-glass);
+ border-color:var(--chat-edge);
+ box-shadow:var(--chat-glass-shadow);
+ backdrop-filter:blur(15px) saturate(125%);
+ -webkit-backdrop-filter:blur(15px) saturate(125%);
+ color:var(--ink);
+ text-shadow:var(--chat-text-shadow);
+}
+/* In wake mode the outer panel is just a transparent layout container. */
+#panel.wake-chat:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning):not([hidden]){
+ background:transparent;
+ border:0;
+ padding:0;
+ box-shadow:none;
+ backdrop-filter:none;
+ -webkit-backdrop-filter:none;
+}
+#panel:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) #form #input,
+#panel.wake-chat #form #status:not(.listening){
+ background:var(--chat-input-glass);
+ color:var(--ink);
+}
+
+/* Individual chat field remains readable over the desktop without a surrounding card. */
+#panel.wake-chat:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) #form #input,
+#panel.wake-chat #form #status:not(.listening){
+ background:var(--chat-wake-glass);
+ border:0;
+ box-shadow:none;
+ border-radius:22px;
+}
+
+/* Compact reminder form: a persistent close control, smaller quick choices,
+   and explicit date/time fields without wasting the floating panel's space. */
+#panel.reminding {width:300px;max-width:94%;padding:9px;border-radius:16px;}
+#reminderform {max-height:340px;gap:5px;font-size:12px;scrollbar-width:thin;}
+#reminderform .head {position:sticky;top:0;z-index:3;padding:4px 2px;background:color-mix(in srgb,var(--surface) 85%,#67788e);border-radius:8px;}
+#reminderform .head strong {font-size:14px;}
+#reminderform button {min-height:26px;padding:2px 8px;font-size:11.5px;border-radius:999px;}
+#reminderform #reminderdone {min-height:26px;padding:2px 10px;background:var(--field);}
+#reminderform #reminder-clock {padding:8px 10px;border-radius:12px;gap:4px;}
+#reminderform #rclock {font-size:22px;}
+#reminderform .next-clock {padding-top:4px;gap:2px;}
+#reminderform #rnext {font-size:12px;}
+#reminderform .routine-heading {margin-top:2px;gap:4px;}
+#reminderform .routine-heading strong {font-size:12px;}
+#reminderform #routine-rows {gap:3px;}
+#reminderform .routine-row {padding:4px 7px;grid-template-columns:20px minmax(0,1fr) auto;gap:1px 5px;border-radius:8px;}
+#reminderform .routine-icon {font-size:15px;}
+#reminderform .routine-row time {font-size:12px;}
+#reminderform input,#reminderform select {height:30px;min-width:0;border-radius:8px;font-size:12px;}
+#reminderform #timers {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;}
+#reminderform #timers span {grid-column:1/-1;width:auto;font-size:11px;}
+#reminderform #timers button,#reminderform .quick button {min-width:0;min-height:25px;padding:1px 3px;font-size:10.5px;border-radius:999px;}
+#reminderform .quick {grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;}
+#reminderform .when {gap:6px;grid-template-columns:repeat(2,minmax(0,1fr));}
+#reminderform .when .time-field {display:grid;gap:3px;font-size:11px;text-align:start;min-width:0;}
+#reminderform .when .time-field input {width:100%;min-width:0;}
+#reminderform label select {width:145px;max-width:54%;}
+#reminderform #rsave {min-height:30px;}
+#reminderform #rlist li {padding:4px 0;}
+#reminderform #rlist button {width:28px;height:28px;padding:0;}
+#reminderform #reminder-empty {padding:4px;margin:0;}
+
+/* Short replies look like the listening pill; long replies can wrap/scroll. */
+#bubble {
+ width:fit-content;
+ min-width:0;
+ max-width:260px;
+ max-height:108px;
+ padding:6px 12px;
+ margin-bottom:5px;
+ border-radius:16px;
+ font-size:12.5px;
+ line-height:1.45;
+}
+#bubble button {min-height:25px;padding:2px 8px;font-size:11px;border-radius:999px;}

@@ -1,40 +1,46 @@
 // Safe, immediate replies for everyday questions. No model, network or side effects.
 declare const require: (path:string)=>any;
 function lunarToday(now:Date){return (typeof require==='function'?require('./renderer/khmer-calendar.js').poKhmerCalendar:(globalThis as any).poKhmerCalendar)?.(now);}
-type Context = { now: Date; language: string; battery: {level: number; charging: boolean} | null; name: string; cpu?:number; ram?:number; brightness?:number|null; activeMinutes?:number; energy?:number };
+type Context = { now: Date; language: string; battery: {level: number; charging: boolean} | null; name: string; cpu?:number; ram?:number; brightness?:number|null; temperature?:number|null; activeMinutes?:number; energy?:number };
 // Match conversational ASR phrasing, but never take over commands or questions about other devices.
-export function metricIntent(message:string):'battery'|'cpu'|'ram'|'brightness'|'system'|null{
+export function metricIntent(message:string):'battery'|'cpu'|'ram'|'brightness'|'temperature'|'system'|null{
   const s=message.toLowerCase().trim();
   if (/បិទ|លុប|ផ្លាស់ប្តូរ|ទូរស័ព្ទ|phone|shutdown|delete|change|restart|turn off|tomorrow|another/i.test(s)) return null;
   const ask=/ប៉ុន្មាន|ភាគរយ|នៅសល់|កម្រិត|ស្ថានភាព|how much|what|status|usage|percent|level/i.test(s);
   if (/ថ្ម|battery/i.test(s) && (ask || /^(?:ថ្ម|battery)$/i.test(s))) return 'battery';
   if (/cpu|ស៊ីភីយូ/i.test(s) && (ask || /^cpu$/i.test(s))) return 'cpu';
   if (/ram|រ៉េម|អង្គចងចាំ|memory usage/i.test(s) && (ask || /^ram$/i.test(s))) return 'ram';
+  if (/កម្ដៅ|កំដៅ|សីតុណ្ហភាព|temperature/i.test(s)&&(/ម៉ាស៊ីន|កុំព្យូទ័រ|mac|computer|cpu|temperature|ប៉ុន្មាន/i.test(s)))return 'temperature';
   if (/ពន្លឺអេក្រង់|កម្រិតពន្លឺ|brightness/i.test(s)) return 'brightness';
   if (/ម៉ាស៊ីន|កុំព្យូទ័រ|computer|mac|system/i.test(s) && /ស្ថានភាព|ដំណើរការ|ប្រើ.*ភាគរយ|status/i.test(s)) return 'system';
   return null;
 }
 export function quickReply(message: string, context: Context): string | null {
-  const s = String(message).trim().toLowerCase().replace(/[!?។,.]+$/g, '').replace(/\s+/g, ' ');
+  const s = String(message).trim().toLowerCase().replace(/^(?:hey\s+po|po|ប៉ូ|ពូ)[,៖។:\s]*/iu,'').replace(/^(?:តើ|សូមប្រាប់|ជួយប្រាប់)\s*/u,'').replace(/[!?។,.]+$/g, '').replace(/\s+/g, ' ');
   const km = context.language === 'km' || (context.language !== 'en' && /[\u1780-\u17ff]/.test(s));
   const metric=metricIntent(s);
   const unknown=km?'មិនទាន់អាចអានព័ត៌មាននេះបានទេ។':'That reading is currently unavailable.';
   if(metric==='battery'){const b=context.battery;return b?(km?`ថ្មនៅសល់ ${b.level} ភាគរយ។ ${b.charging?'កំពុងសាកថ្ម។':'មិនកំពុងសាកថ្មទេ។'}`:`Battery is at ${b.level} percent, ${b.charging?'charging':'not charging'}.`):(km?'មិនទាន់អាចអានកម្រិតថ្មបានទេ។':'The battery reading is not available yet.');}
   if(metric==='cpu')return context.cpu==null?unknown:km?`CPU ប្រើ ${context.cpu} ភាគរយ។`:`CPU usage is ${context.cpu} percent.`;
   if(metric==='ram')return context.ram==null?unknown:km?`RAM ប្រើ ${context.ram} ភាគរយ។`:`RAM usage is ${context.ram} percent.`;
+  if(metric==='temperature')return context.temperature==null?unknown:km?`កម្ដៅបន្ទះឈីប ${Math.round(context.temperature*10)/10} អង្សាសេ។`:`Chip temperature is ${Math.round(context.temperature*10)/10} degrees Celsius.`;
   if(metric==='brightness')return context.brightness==null?unknown:km?`ពន្លឺអេក្រង់ ${context.brightness} ភាគរយ។`:`Screen brightness is ${context.brightness} percent.`;
   if(metric==='system'){
     const figures=[context.cpu==null?'':`CPU ${context.cpu}%`,context.ram==null?'':`RAM ${context.ram}%`,context.battery?`${km?'ថ្ម':'Battery'} ${context.battery.level}%`:'',context.brightness==null?'':`${km?'ពន្លឺ':'Brightness'} ${context.brightness}%`].filter(Boolean);
     return figures.length?figures.join(', '):unknown;
   }
-  const time = new Intl.DateTimeFormat('en-US', {hour:'numeric',minute:'2-digit',hour12:false}).format(context.now);
-  if (/^(?:what(?: is|'s) the time|what time is it|current time|time now|ម៉ោងប៉ុន្មាន(?:ហើយ)?|ឥឡូវម៉ោងប៉ុន្មាន(?:ហើយ)?|ឥឡូវនេះម៉ោងប៉ុន្មាន(?:ហើយ)?)$/.test(s))
+  const time = new Intl.DateTimeFormat('en-GB', {hour:'2-digit',minute:'2-digit',hour12:false}).format(context.now);
+  const khmerQuestion=s.replace(/[\s\u200b\u200c\u200d]/gu,'').replace(/^(?:សូម|ជួយ|ប្រាប់ខ្ញុំ|តើ)+/u,'');
+  if (/^(?:what(?: is|'s) the time|what time is it(?: now)?|current time|time now|tell me the time)$/.test(s) ||
+      /^(?:(?:ពេលនេះ|ពេលឥឡូវនេះ|ឥឡូវនេះ|ឥឡូវ|ឥលូវនេះ|ឥលូវ|នេះ|បច្ចុប្បន្ន)?ម៉ោង(?:ប៉ុន្មាន|ប៉ុន្មានពេល|អ្វី|អី)(?:ហើយ|ដែរ|ហើយប៉ូ)?|ម៉ោង(?:ឥឡូវនេះ|ពេលនេះ))$/u.test(khmerQuestion))
     return km ? `ឥឡូវនេះម៉ោង ${time}។` : `It is ${time}.`;
   if (/^(?:ប្រតិទិនចន្ទគតិ|ថ្ងៃខ្មែរ(?:ថ្ងៃនេះ)?|ថ្ងៃនេះ(?:កើត|រោច|ត្រូវនឹងថ្ងៃខ្មែរអ្វី)|កាលបរិច្ឆេទចន្ទគតិ(?:ថ្ងៃនេះ)?|khmer lunar date|lunar date(?: today)?)$/.test(s)) {
     const lunar=lunarToday(context.now);
     return lunar ? `${lunar.text} ត្រូវនឹង ${lunar.solar}។` : (km?'មិនទាន់អាចគណនាប្រតិទិនចន្ទគតិបានទេ។':'The Khmer lunar date is unavailable.');
   }
-  if (/^(?:what(?: is|'s) the date(?: today)?|what day is it|today's date|ថ្ងៃនេះថ្ងៃទីប៉ុន្មាន|ថ្ងៃនេះថ្ងៃអ្វី|ថ្ងៃនេះថ្ងៃអី)$/.test(s)) {
+  const dateQuestion=khmerQuestion.replace(/[?។,៖.!]/gu,'');
+  if (/^(?:what(?: is|'s) the date(?: today)?|what day is it|today's date|what month is it|what year is it)$/.test(s)||
+      /^(?:ថ្ងៃខែឆ្នាំថ្ងៃនេះ|(?:ថ្ងៃនេះ|នេះ|ពេលនេះ|ឥឡូវនេះ)?(?:ត្រូវនឹង|ជា)?(?:ថ្ងៃ(?:ទី)?(?:ប៉ុន្មាន|អ្វី|អី)(?:ហើយ)?(?:ខែ(?:អ្វី|អី|ប៉ុន្មាន))?(?:ឆ្នាំ(?:អ្វី|អី|ប៉ុន្មាន))?|ថ្ងៃខែឆ្នាំ(?:អ្វី|អី|ប៉ុន្មាន)|ខែ(?:អ្វី|អី|ប៉ុន្មាន)(?:ឆ្នាំ(?:អ្វី|អី|ប៉ុន្មាន))?|ឆ្នាំ(?:អ្វី|អី|ប៉ុន្មាន))|ថ្ងៃអ្វីថ្ងៃនេះ|កាលបរិច្ឆេទថ្ងៃនេះ)$/u.test(dateQuestion)) {
     const date = new Intl.DateTimeFormat(km?'km-KH':'en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(context.now);
     const lunar=km?lunarToday(context.now):null;
     return km ? (lunar?`${lunar.text} ត្រូវនឹង ${lunar.solar}។`:`ថ្ងៃនេះ ${date}។`) : `Today is ${date}.`;

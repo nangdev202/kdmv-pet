@@ -1708,7 +1708,7 @@ function animate(now) {
       : has('eating', 'snack') ? 'eat' : has('yawning','exhausted','tired') ? 'yawn' : has('stretching') ? 'stretch'
       : has('shy') ? 'shy' : has('love','hug','kiss') ? 'love' : has('wave') ? 'wave'
       : has('thinking','worried') ? 'think' : has('sing') && panda ? 'sing' : has('talking','sing') ? 'talk'
-      : has('sad','hungry','bored','sleepy') ? 'sad' : has('angry','roar') ? 'angry'
+      : has('sad','hungry','bored') ? 'sad' : has('angry','roar') ? 'angry'
       : has('surprised','scared') ? 'surprised' : has('curious','confused','listening') ? 'curious'
       : has('nodding') && panda ? 'nod' : has('shakinghead') && panda ? 'shakehead' : has('lookingaround') && panda ? 'lookaround'
       : has('dancing') && panda ? 'dance' : has('happy','excited','celebrating','dancing') ? 'happy' : 'idle';
@@ -1738,6 +1738,7 @@ function animate(now) {
       }
       else if(has('music-sad')) state=age%16>12?'seatedcry':'seatedsad';
       else if(has('music-calm','tired','content') && !walking && !running) state='sit';
+      else if(has('sleepy') && !has('talking','attentive') && !walking && !running) state='sit';
       else if(has('music-energy')) state='dance';
       else if(has('spinning')) state='spin';
       else if((has('sitting') && !walking && !running) || (state==='idle' && !has('standing','roam-rest') && age>14)) state='sit';
@@ -1816,7 +1817,8 @@ function animate(now) {
       // Apply a single bounded lift to the restored pose. Explicit head gestures
       // retain their authored axes and do not inherit the attention tilt.
       if (model.head && model.head.parent && model.headRoot) {
-        const targetLift = state==='seatedsleep' ? 5 : state==='sit' ? -21 : ['idle','talk','curious','happy','laugh','love'].includes(state) ? -12 : 0;
+        const tiredRest=has('sleepy','tired')&&!has('talking','attentive');
+        const targetLift = state==='seatedsleep' ? 5 : state==='sit' ? (tiredRest?5:-21) : state==='walk'&&tiredRest ? 3 : ['idle','talk','curious','happy','laugh','love'].includes(state) ? -12 : 0;
         model.headLift = ease(model.headLift ?? 0, targetLift, 8, dt);
         if (Math.abs(model.headLift) > .01) {
           const right = new THREE.Vector3(1,0,0).applyQuaternion(model.headRoot.getWorldQuaternion(new THREE.Quaternion()));

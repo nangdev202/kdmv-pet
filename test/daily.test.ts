@@ -329,3 +329,41 @@ test('meals retry at ten-minute cadence, preserve Done across restart, and expir
  id=reopened.shown[0].careQuestion.id;reopened.daily.careQuestionSpoken(id);reopened.seconds(91*60);reopened.daily.checkCareQuestions();assert.equal(reopened.daily.careQuestionActive(id),false);
  reopened.seconds(269*60);reopened.daily.care(0);assert.match(reopened.shown.at(-1).text,/អាហារពេលល្ងាច/);
 });
+
+test('local health diary remembers confirmed water and meals, independent of model and restarts',()=>{
+ const t=setup({settings:{replyIn:'km'},waterMinutes:0,mealReminders:false},new Date(2026,5,10,12,0).getTime());
+ assert.match(t.daily.healthConversation('ខ្ញុំបានផឹកទឹកហើយ','km'),/1 ដង/);
+ assert.match(t.daily.healthConversation('ខ្ញុំបានផឹកទឹកហើយ','km'),/2 ដង/);
+ assert.match(t.daily.healthConversation('តើថ្ងៃនេះខ្ញុំបានផឹកទឹកប៉ុន្មានដងហើយ?','km'),/2 ដង/);
+ assert.match(t.daily.healthConversation('ខ្ញុំបានហូបអាហារពេលថ្ងៃរួចហើយ','km'),/ហូបអាហារពេលថ្ងៃរួចហើយ/);
+ assert.match(t.daily.healthConversation('តើខ្ញុំបានហូបអាហារពេលព្រឹកហើយឬនៅ?','km'),/មិនទាន់មានការបញ្ជាក់/);
+ const next=setup({today:t.data.today,healthDiary:t.data.healthDiary},new Date(2026,5,11,12,0).getTime());
+ assert.match(next.daily.healthConversation('ម្សិលមិញខ្ញុំបានផឹកទឹកប៉ុន្មានដង?','km'),/2 ដង/);
+ assert.match(next.daily.healthConversation('តើម្សិលមិញខ្ញុំបានហូបអាហារពេលថ្ងៃហើយឬនៅ?','km'),/ហូបអាហារពេលថ្ងៃរួចហើយ/);
+ assert.match(next.daily.healthConversation('ថ្ងៃនេះខ្ញុំបានផឹកទឹកប៉ុន្មានដង?','km'),/មិនទាន់មានកំណត់ត្រា/);
+ assert.equal(next.daily.petWaterStatus().count,0);
+});
+test('care confirmation and explicitly recorded drink totals share the same diary and never count pet drinks',()=>{
+ const t=setup({reminderLanguage:'km',waterMinutes:60,mealReminders:false},new Date(2026,5,10,10,0).getTime());
+ t.daily.care(0);const q=t.shown.find(a=>a.careQuestion?.kind==='water');assert.ok(q);
+ t.daily.answerCareQuestion(q.careQuestion.id,true);
+ assert.match(t.daily.healthConversation('ខ្ញុំផឹកទឹកប៉ុន្មានដងហើយ?','km'),/1 ដង/);
+ assert.match(t.daily.healthConversation('ថ្ងៃនេះខ្ញុំបានផឹកទឹកសរុប ៨ ដងហើយ','km'),/8 ដង/);
+ assert.equal(t.daily.overview().health.water,8);
+ assert.equal(t.daily.healthConversation('ប៉ូផឹកទឹក','km'),null);
+ assert.equal(t.daily.healthConversation('ខ្ញុំមិនទាន់ផឹកទឹកទេ','km'),null);
+ t.daily.consumePetWater();assert.equal(t.daily.overview().health.water,8);
+});
+
+test('spoken planner reads pending reminders and confirmed health directly',()=>{
+ const {plannerQuestion,plannerResponse,DAILY_DEFAULTS}=require('../out/daily');
+ const now=new Date(2026,11,26,15,56).getTime(),date=new Date(now).toDateString(),at=new Date(2026,11,26,18,30).getTime();
+ const data={...DAILY_DEFAULTS,today:{date,wakeReminded:true},settings:{sleepEnd:6,sleepStart:22},reminders:[{text:'សាលារៀន',at,repeat:'once'},{text:'tomorrow only',at:at+86400000}],todos:[{text:'រៀបចំឯកសារ'}],healthDiary:{'2026-12-26':{water:3,meals:{'meal-breakfast':null,'meal-lunch':now}}}};
+ assert.equal(plannerQuestion('តើថ្ងៃនេះមានការរំលឹកអ្វីខ្លះដែលមិនទាន់បានធ្វើរួច?'),'today');
+ assert.equal(plannerQuestion('តើការរំលឹកបន្ទាប់ជាអ្វី?'),'next');
+ assert.equal(plannerQuestion('សូមកំណត់ម៉ោងរំលឹក'),null);
+ const reply=plannerResponse(data,now,'today','km');
+ assert.match(reply,/ហាត់ប្រាណ.*17:00/);assert.match(reply,/សាលារៀន.*18:30/);assert.match(reply,/ចូលគេង.*22:00/);assert.match(reply,/3 ក្នុងចំណោម 8/);assert.match(reply,/អាហារដែលមិនទាន់បញ្ជាក់ថារួច៖ ល្ងាច/);
+ assert.doesNotMatch(reply,/tomorrow only|ក្រោកពីគេង/);
+ assert.match(plannerResponse(data,now,'next','en'),/exercise at 17:00/);
+});

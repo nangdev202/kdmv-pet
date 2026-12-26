@@ -1,10 +1,11 @@
 // Tauri transport for the shared 3D renderer. A separate preview profile prevents corrupting Electron data.
 import {freshStats,act,mood,power,exert,tooTired} from '../src/brain.js';
 import {createDesktop,outsidePanelPress,createPanelDismissal,type Area,type Point} from '../src/desktop.js';
-import {createDaily,DAILY_DEFAULTS,startupReview,type Announcement} from '../src/daily.js';
+import {createDaily,DAILY_DEFAULTS,startupReview,plannerQuestion,plannerResponse,type Announcement} from '../src/daily.js';
 import {createNoticeSpacing} from '../src/notice-spacing.js';
 import {createVoice,VOICE_DEFAULTS,WAKE_REPLY} from '../src/voice.js';
 import {quickReply,metricIntent,startupGreeting,petActionIntent,reminderIntent,clockReminderIntent} from '../src/quick-replies.js';
+import {pcQuestion,pcAnswer} from '../src/pc-questions.js';
 import {lookupAnswer,rememberAnswer,rememberExchange} from '../src/answer-cache.js';
 import {createDayNapCycle,sleepPoseForHour} from '../src/alerts.js';
 
@@ -158,7 +159,7 @@ function startupPhaseDone(phase:string){
    const text=unreadable?'មិនអាចពិនិត្យការរំលឹកដែលបានរក្សាទុកទេ។':startupReview(state,Date.now(),state.settings.replyIn);
    emit('startup-notice',{phase:'review',text,quiet:!state.speakReminders||state.quiet});
  }else if(phase==='review'){
-   startupPhase='finished';startDaily();
+   startupPhase='finished';startDaily();if(state.wakeWord)warm();
  }
 }
 function openPanel(channel:'open-reminders'|'open-day',payload=''){openChat();emit(channel,payload);}
@@ -263,7 +264,9 @@ const pet:any={
  startupPhaseDone,
  speechState(active:boolean){speakingNow=active;if(active&&dayNapping)wake();desktop.pauseForSpeech(active);},
  chatOpen(open:boolean){chatOpen=open;if(open){panelDismissal.open(performance.now());wake();desktop.stop();void refreshMetrics();void invoke('show_window').catch(console.warn);}else panelDismissal.close();},
- async chat(message:string){const lang=state.settings.replyIn;const answer=daily.answerCareText(message);if(answer){const text=answer.done?(lang==='en'?'Great!':'ល្អណាស់!'):(lang==='en'?'Okay, I will remind you again.':'បាទ ខ្ញុំនឹងរំលឹកម្ដងទៀត។');return {text,quick:true,action:true};}const clock=clockReminderIntent(message);if(clock){const result=daily.saveReminder(clock);const text=result.error?(lang==='en'?'I could not save that reminder.':'មិនអាចរក្សាទុកការរំលឹកនេះបានទេ។'):(lang==='en'?`Reminder saved for ${clock.time}: ${clock.title}.`:`បាទ បានកំណត់រំលឹក ${clock.title} នៅម៉ោង ${clock.time} ហើយ។`);return {text,quick:true,action:true};}const reminder=reminderIntent(message);if(reminder){const ok=daily.timer(reminder.minutes,reminder.text,false);const text=ok?(lang==='en'?`I will remind you in ${reminder.minutes} minutes.`:`បាទ ខ្ញុំនឹងរំលឹកអ្នកក្នុង ${reminder.minutes} នាទីទៀត។`):(lang==='en'?'The reminder list is full.':'បញ្ជីរំលឹកពេញហើយ។');return {text,quick:true,action:true};}const action=petActionIntent(message);if(action){const care=['feed','play','water'].includes(action.name);const done=care?pet.care(action.name,true):(trick(action.name),true);const result={text:done?(lang==='en'?action.english:action.khmer):action.name==='water'?(lang==='en'?'I have had enough water.':'ខ្ញុំផឹកទឹកឆ្អែតហើយ។'):(lang==='en'?'I need a rest.':'ប៉ូហត់បន្តិច សូមសម្រាកសិន។'),quick:true,action:true,deferSpeech:done&&action.name==='feed'};record(message,result);return result;}let metrics:any={};
+ async chat(message:string){const lang=state.settings.replyIn;const health=daily.healthConversation(message,lang);if(health)return {text:health,quick:true,emotion:'happy'};const answer=daily.answerCareText(message);if(answer){const text=answer.done?(lang==='en'?'Great!':'ល្អណាស់!'):(lang==='en'?'Okay, I will remind you again.':'បាទ ខ្ញុំនឹងរំលឹកម្ដងទៀត។');return {text,quick:true,action:true};}const clock=clockReminderIntent(message);if(clock){const result=daily.saveReminder(clock);const text=result.error?(lang==='en'?'I could not save that reminder.':'មិនអាចរក្សាទុកការរំលឹកនេះបានទេ។'):(lang==='en'?`Reminder saved for ${clock.time}: ${clock.title}.`:`បាទ បានកំណត់រំលឹក ${clock.title} នៅម៉ោង ${clock.time} ហើយ។`);return {text,quick:true,action:true};}const reminder=reminderIntent(message);if(reminder){const ok=daily.timer(reminder.minutes,reminder.text,false);const text=ok?(lang==='en'?`I will remind you in ${reminder.minutes} minutes.`:`បាទ ខ្ញុំនឹងរំលឹកអ្នកក្នុង ${reminder.minutes} នាទីទៀត។`):(lang==='en'?'The reminder list is full.':'បញ្ជីរំលឹកពេញហើយ។');return {text,quick:true,action:true};}const plannerAsk=plannerQuestion(message);if(plannerAsk)return {text:plannerResponse(state,Date.now(),plannerAsk,lang),quick:true,emotion:'happy'};const action=petActionIntent(message);if(action){const care=['feed','play','water'].includes(action.name);const done=care?pet.care(action.name,true):(trick(action.name),true);const result={text:done?(lang==='en'?action.english:action.khmer):action.name==='water'?(lang==='en'?'I have had enough water.':'ខ្ញុំផឹកទឹកឆ្អែតហើយ។'):(lang==='en'?'I need a rest.':'ប៉ូហត់បន្តិច សូមសម្រាកសិន។'),quick:true,action:true,deferSpeech:done&&action.name==='feed'};record(message,result);return result;}let metrics:any={};
+   const pc=pcQuestion(message);
+   if(pc){try{const result=await invoke('pc_question',pc);return {text:pcAnswer(pc,result,lang),quick:true,emotion:'happy'};}catch{return {text:lang==='en'?'I cannot read that on this Mac.':'ប៉ូមិនអាចអានព័ត៌មាននេះពីម៉ាស៊ីនបានទេ។',quick:true};}}
    if(metricIntent(message)){try{metrics=await invoke('system_snapshot');}catch{}}
    const reply=quickReply(message,{now:new Date(),language:lang,battery,name:state.petName,...metrics,activeMinutes:Math.floor(state.today?.computerMinutes||0)});
    if(reply){record(message,{text:reply});return {text:reply,emotion:'happy',quick:true};}
@@ -282,9 +285,9 @@ const pet:any={
    const saved=lookupAnswer(state.answerCache,message,lang);if(saved){record(message,saved);return {...saved,quick:true};}
    const custom=state.customApi?.['custom-local'];
    if(custom?.enabled){
-     try{const text=await invoke('custom_local_chat',{base:custom.base,model:custom.model,useKey:!!custom.useKey,message,language:lang});const result={text,emotion:'happy'};record(message,result);return result;}catch(error){console.warn('Custom local API failed; using Ollama');}
+     try{const text=await invoke('custom_local_chat',{base:custom.base,model:custom.model,useKey:!!custom.useKey,message,language:lang});const result={text,emotion:'happy'};record(message,result);return result;}catch(error){console.warn('Custom local API failed',error);return {text:lang==='en'?'The local AI did not respond in time. Please try a shorter question.':'AI ក្នុងម៉ាស៊ីនមិនទាន់ឆ្លើយទាន់ពេលទេ។ សូមសួរខ្លីៗម្តងទៀត។',emotion:'curious',quick:true};}
    }
-   try {const text=await invoke('local_chat',{message,language:lang,context:JSON.stringify({facts,history:state.chatHistory.slice(-16)})}); const result={text,emotion:'happy'};state.answerCache=rememberAnswer(state.answerCache,message,lang,result);record(message,result);return result;}catch(error){console.warn('Local chat failed',error);return {text:'បញ្ញាសិប្បនិម្មិតក្នុងម៉ាស៊ីនមិនទាន់អាចឆ្លើយបានទេ។ សូមសាកម្ដងទៀត។',emotion:'sad'};}
+   try {const text=await invoke('local_chat',{message,language:lang,context:JSON.stringify({facts:facts.slice(-6),history:state.chatHistory.slice(-6).map((m:any)=>({...m,content:String(m.content||'').slice(0,350)}))})}); const result={text,emotion:'happy'};state.answerCache=rememberAnswer(state.answerCache,message,lang,result);record(message,result);return result;}catch(error){console.warn('Local chat failed',error);return {text:'AI ក្នុងម៉ាស៊ីនមិនទាន់ឆ្លើយទាន់ពេលទេ។ សូមសួរខ្លីៗម្តងទៀត។',emotion:'sad'};}
  },
  care(action:string,viaChat=false){
    const drinking=action==='water'?daily.consumePetWater():null;

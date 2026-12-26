@@ -43,6 +43,15 @@ let attentionUntil=0;let attentionTimer:ReturnType<typeof setTimeout>;
 let bubbleTimer;
 let bubbleId = 0;
 const BUBBLE_GRACE_MS = 2000;
+const WAKE_CHAT_HIDE_MS=3000;
+let wakeChatHideTimer:ReturnType<typeof setTimeout>|undefined;
+function scheduleWakeChatHide(){
+  clearTimeout(wakeChatHideTimer);
+  if(panel.hidden||!panel.classList.contains('wake-chat'))return;
+  wakeChatHideTimer=setTimeout(()=>{
+    if(!panel.hidden&&panel.classList.contains('wake-chat')&&!listening&&!input.value.trim())closeOutside();
+  },WAKE_CHAT_HIDE_MS);
+}
 let talkTimer;
 let thinking = false;
 let walking = false;
@@ -185,6 +194,7 @@ function dismissTurn() {
 }
 
 function setChat(open:boolean, mode:'normal'|'wake'='normal') {
+  clearTimeout(wakeChatHideTimer);
   const wakeChat=open&&mode==='wake';
   panel.classList.toggle('wake-chat',wakeChat);
   if(wakeChat){
@@ -409,7 +419,7 @@ async function ask(request) {
   if (!reply) return say('សូមសួរម្តងទៀត។');
   if(reply.deferSpeech){bubble.hidden=true;youSaid='';music.resume();updateWake();return;}
   say([reply.text || 'រួចរាល់!', reply.note].filter(Boolean).join('\n\n'));
-  if (reply.text && !panel.classList.contains('wake-chat')) {
+  if (reply.text && !panel.hidden && !panel.classList.contains('wake-chat')) {
     bubble.appendChild(document.createElement('br'));
     alertButton('📋 ចម្លង', () => window.pet.copy(chatText(reply.text)));
   }
@@ -424,17 +434,21 @@ $('form').addEventListener('submit', (event) => {
   const message = input.value.trim();
   input.value = '';
   send(message);
+  if(message)scheduleWakeChatHide();
 });
+input.addEventListener('input',()=>clearTimeout(wakeChatHideTimer));
 
 // Press once to talk; press again, or just stop talking, to send.
 async function listen() {
   stopSinging(); // talking to the pet ends the song
   music.pause(); // and holds the music while you speak
   if (listening) return voiceIO.stopRecording();
+  clearTimeout(wakeChatHideTimer);
   if (answering || writing) dismissTurn();
   const id = ++turnId;
   hush();
   listening = true;
+  voiceIO.prepareWakeRecording();
   voiceIO.stopWake();
   window.pet.warmVoice();
   $('mic').classList.add('on');
@@ -445,6 +459,7 @@ async function listen() {
     const wav = await voiceIO.record((level) => { if (id === turnId) $('status').style.setProperty('--level', level); });
     if (id !== turnId) return;
     listening = false;
+    scheduleWakeChatHide();
     sfx.play('close');
     writing = Boolean(wav);
     render();
@@ -636,6 +651,7 @@ async function showReminders(open, id = '') {
   $('reminderform').scrollTop=0;
   fillReminder();
   const list = await window.pet.reminders();
+  if($('reminderform').hidden)return;
   drawReminders(list);
   void refreshReminderOverview();
   fillReminder(list.find((reminder) => reminder.id === id));
@@ -646,7 +662,7 @@ $('toolbar-timer').addEventListener('click',()=>showReminders(true));
 for(const button of document.querySelectorAll<HTMLButtonElement>('[data-quick-timer]')){
  button.addEventListener('click',()=>{const minutes=Number(button.dataset.quickTimer);window.pet.timer(minutes, `ការរំលឹក ${minutes} នាទី`);});
 }
-$('reminderdone').addEventListener('click', () => showReminders(false));
+$('reminderdone').addEventListener('click', closeOutside);
 for (const button of document.querySelectorAll<any>('[data-in]')) {
   button.addEventListener('click', () => {
     const when = new Date(Date.now() + Number(button.dataset.in) * 60000);
@@ -766,15 +782,17 @@ async function onClip(wav) {
     setChat(true,'wake');
     pendingWake = null;
     {
-      if (heard.rest && replyLanguage === 'en') { await send(heard.rest); updateWake(); return; }
+      if (heard.rest && replyLanguage === 'en') { scheduleWakeChatHide(); await send(heard.rest); updateWake(); return; }
       const greeting = replyLanguage === 'en' ? "Yes, I'm listening!" : 'បាទ ខ្ញុំស្តាប់។';
       say(greeting, 0);
-      // A quick local spoken acknowledgment; do not record Po's own reply.
+      // Reuse the live microphone after the greeting, without recording Po.
+      voiceIO.prepareWakeRecording();
+      window.pet.warmVoice();
       voiceIO.stopWake();
       try {
         await speak(greeting, true, true);
         if (id === turnId && !busyTalking() && wakeWord && !panel.hidden) await listen();
-      } finally { updateWake(); }
+      } finally { voiceIO.discardPrepared(); updateWake(); }
     }
   } finally {
     checkingWake = false;
@@ -1542,6 +1560,7 @@ bubble.addEventListener('click', () => { if (!answering) bubble.hidden = true; }
 // Closing by an outside click hides the controls without cutting off Po's spoken
 // answer; explicit Escape/close still stops an active turn.
 function closeOutside(){
+  clearTimeout(wakeChatHideTimer);
   if(panel.hidden)return;
   panel.hidden=true;
   panel.classList.remove('typing','keys','wake-chat');

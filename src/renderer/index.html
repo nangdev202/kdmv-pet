@@ -51,6 +51,14 @@
       </div>
       <form id="reminderform" hidden>
         <div class="head"><strong>⏰ ការរំលឹក</strong><button type="button" id="reminderdone">រួចរាល់</button></div>
+        <section id="reminder-clock" aria-label="ម៉ោង និងការរំលឹកបន្ទាប់">
+          <div class="clock-top"><div><small>ម៉ោងបច្ចុប្បន្ន</small><strong id="rclock">--:--</strong></div><span id="rdate-label"></span></div>
+          <div class="next-clock"><small>ការរំលឹកបន្ទាប់</small><b id="rnext">មិនទាន់មាន</b><span id="rremaining"></span></div>
+        </section>
+        <div class="routine-heading"><strong>កាលវិភាគប្រចាំថ្ងៃ</strong><button type="button" id="routine-settings">⚙ កែម៉ោង</button></div>
+        <div id="routine-rows" aria-label="កាលវិភាគប្រចាំថ្ងៃ"></div>
+        <div id="health-progress" class="next-clock" aria-label="សុខភាពប្រចាំថ្ងៃ"><b id="health-water">💧 ផឹកទឹក ០/៨ ដង</b><small id="health-meals">អាហារ៖ ព្រឹក · ថ្ងៃ · ល្ងាច</small></div>
+        <div class="routine-heading"><strong>ការរំលឹកផ្ទាល់ខ្លួន</strong><button type="button" id="routine-preview">🔔 សាកសំឡេង</button></div>
         <input id="rtitle" maxlength="100" autocomplete="off" placeholder="ឈ្មោះការរំលឹក" aria-label="ឈ្មោះការរំលឹក">
       <div id="timers">
         <span>រំលឹកក្នុង</span>
@@ -60,21 +68,13 @@
         <button type="button" data-minutes="20">២០នាទី</button>
       </div>
 
-        <section id="reminder-clock" aria-label="ម៉ោង និងការរំលឹកបន្ទាប់">
-          <div class="clock-top"><div><small>ម៉ោងបច្ចុប្បន្ន</small><strong id="rclock">--:--</strong></div><span id="rdate-label"></span></div>
-          <div class="next-clock"><small>ការរំលឹកបន្ទាប់</small><b id="rnext">មិនទាន់មាន</b><span id="rremaining"></span></div>
-        </section>
-        <div class="routine-heading"><strong>កាលវិភាគប្រចាំថ្ងៃ</strong><button type="button" id="routine-settings">⚙ កែម៉ោង</button></div>
-        <div id="routine-rows" aria-label="កាលវិភាគប្រចាំថ្ងៃ"></div>
-        <div id="health-progress" class="next-clock" aria-label="សុខភាពប្រចាំថ្ងៃ"><b id="health-water">💧 ផឹកទឹក ០/៨ ដង</b><small id="health-meals">អាហារ៖ ព្រឹក · ថ្ងៃ · ល្ងាច</small></div>
-        <div class="routine-heading"><strong>ការរំលឹកផ្ទាល់ខ្លួន</strong><button type="button" id="routine-preview">🔔 សាកសំឡេង</button></div>
         <div class="quick">
           <button type="button" data-in="10">+១០ នាទី</button>
           <button type="button" data-in="30">+៣០ នាទី</button>
           <button type="button" data-in="60">+១ ម៉ោង</button>
           <button type="button" data-in="tomorrow">ស្អែក ៩ ព្រឹក</button>
         </div>
-        <div class="when"><input id="rtime" type="time" required aria-label="Time"><input id="rdate" type="date" aria-label="Date"></div>
+        <div class="when"><label class="time-field">ម៉ោង និងនាទី<input id="rtime" type="time" step="60" required aria-label="ម៉ោង និងនាទីរំលឹក"></label><label class="time-field">កាលបរិច្ឆេទ<input id="rdate" type="date" required aria-label="ថ្ងៃរំលឹក"></label></div>
         <label>ធ្វើម្តងទៀត
           <select id="rrepeat"><option value="once">ម្តង</option><option value="daily">រៀងរាល់ថ្ងៃ</option><option value="weekdays">ចន្ទ ដល់ សុក្រ</option><option value="weekly">រៀងរាល់សប្ដាហ៍</option><option value="monthly">រៀងរាល់ខែ</option></select>
         </label>
@@ -83,7 +83,7 @@
         </label>
         <button type="submit" id="rsave">បន្ថែមការរំលឹក</button>
         <p id="rnote" role="status"></p>
-        <p id="reminder-empty" hidden>មិនទាន់មានការរំលឹក។ បន្ថែមខាងលើ ឬកំណត់ការរំលឹកប្រចាំថ្ងៃ។</p><ul id="rlist"></ul>
+        <p id="reminder-empty" hidden>មិនទាន់មានការរំលឹកផ្ទាល់ខ្លួន។ កាលវិភាគប្រចាំថ្ងៃនៅខាងលើ។</p><ul id="rlist"></ul>
       </form>
       <form id="dayform" hidden>
         <div class="head"><strong>📝 ការងារប្រចាំថ្ងៃ</strong><button type="button" id="daydone">រួចរាល់</button></div>

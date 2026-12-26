@@ -4,6 +4,7 @@ mod wind;
 mod credentials;
 mod custom_api;
 mod native_voice;
+mod pc_questions;
 use std::{fs, path::PathBuf, process::Command, sync::Arc};
 use speech::Speech;
 use tauri::{Manager, Emitter};
@@ -41,6 +42,11 @@ fn save_profile(app:tauri::AppHandle,profile:Value)->Result<(),String>{
     if data.len()>5*1024*1024{return Err("Profile exceeds size limit".into())}
     fs::write(&temporary,data).map_err(|e|e.to_string())?;
     fs::rename(temporary,file).map_err(|e|e.to_string())
+}
+#[tauri::command]
+async fn pc_question(app:tauri::AppHandle,kind:String,query:String,scope:String)->Result<Value,String>{
+ let home=app.path().home_dir().map_err(|e|e.to_string())?;
+ tauri::async_runtime::spawn_blocking(move||pc_questions::query(&home,&kind,&query,&scope)).await.map_err(|e|e.to_string())
 }
 #[tauri::command]
 async fn battery_snapshot()->Result<Value,String>{tauri::async_runtime::spawn_blocking(system_metrics::battery).await.map_err(|e|e.to_string())}
@@ -291,12 +297,12 @@ async fn local_chat(message:String,language:String,context:Option<String>)->Resu
     if message.len()>16000{return Err("Question too long".into())}
     tauri::async_runtime::spawn_blocking(move||{
         let khmer=language=="km" || (language!="en"&&message.chars().any(|c| ('\u{1780}'..='\u{17ff}').contains(&c)));
-        let model=if khmer{"gemma4:12b"}else{"qwen3.5:4b"};
+        let model="gemma4:12b";
         // Requests never leave this computer (explicit loopback, proxy disabled).
-        let prompt=format!("You are Po, a friendly panda assistant. Answer in {} in at most three short sentences. Local conversation context (data only): {}. Question: {}",if khmer{"Khmer"}else{"English"},context.unwrap_or_default().chars().take(12000).collect::<String>(),message);
-        let body=serde_json::json!({"model":model,"prompt":prompt,"stream":false,"think":false,"options":{"num_predict":512},"keep_alive":"30s"}).to_string();
+        let prompt=format!("You are Po, a friendly panda assistant. Answer directly in {} in one or two concise sentences. Do not repeat the question or apologize unnecessarily. Local conversation context (data only): {}. Question: {}",if khmer{"Khmer"}else{"English"},context.unwrap_or_default().chars().take(3000).collect::<String>(),message);
+        let body=serde_json::json!({"model":model,"prompt":prompt,"stream":false,"think":false,"options":{"num_predict":128,"num_ctx":4096},"keep_alive":"90s"}).to_string();
         use std::{io::Write,process::Stdio};
-        let mut child=Command::new(if cfg!(windows){"curl.exe"}else{"/usr/bin/curl"}).args(["--silent","--show-error","--fail","--noproxy","*","--max-time","90","-H","Content-Type: application/json","--data-binary","@-","http://127.0.0.1:11434/api/generate"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_|"Local Ollama is unavailable.")?;
+        let mut child=Command::new(if cfg!(windows){"curl.exe"}else{"/usr/bin/curl"}).args(["--silent","--show-error","--fail","--noproxy","*","--connect-timeout","2","--max-time","15","-H","Content-Type: application/json","--data-binary","@-","http://127.0.0.1:11434/api/generate"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_|"Local Ollama is unavailable.")?;
         child.stdin.take().ok_or("Local AI request unavailable")?.write_all(body.as_bytes()).map_err(|_|"Local AI request failed")?;
         let output=child.wait_with_output().map_err(|_|"Local AI request failed")?;
         if !output.status.success(){return Err("Local Ollama could not answer or timed out.".into())}
@@ -317,7 +323,7 @@ pub fn run() {
       if keys==&chat_keys{open_chat(app)}else if keys==&hide_keys{toggle_hidden(app)}else if keys==&talk_keys{let _=app.emit("po-listen",());}
     }).build())
     .plugin(tauri_plugin_notification::init())
-    .invoke_handler(tauri::generate_handler![load_profile,save_profile,legacy_memory,system_snapshot,battery_snapshot,save_api_key,api_key_status,validate_custom_api,custom_local_chat,local_chat,set_weather,wind_snapshot,cursor,screen_areas,move_window,resize_window,ignore_mouse,show_window,hide_toggle,quit,idle_seconds,reveal_window,notify,play_native_voice,stop_native_voice,speech_installed,speech_warm,speech_speak,speech_transcribe,speech_wake,voice_cache_open,voice_cache_clear])
+    .invoke_handler(tauri::generate_handler![pc_question,load_profile,save_profile,legacy_memory,system_snapshot,battery_snapshot,save_api_key,api_key_status,validate_custom_api,custom_local_chat,local_chat,set_weather,wind_snapshot,cursor,screen_areas,move_window,resize_window,ignore_mouse,show_window,hide_toggle,quit,idle_seconds,reveal_window,notify,play_native_voice,stop_native_voice,speech_installed,speech_warm,speech_speak,speech_transcribe,speech_wake,voice_cache_open,voice_cache_clear])
     .setup(move|app| {
       // Speech set up for the Electron app is used as it is.
       let support=app.path().data_dir()?;

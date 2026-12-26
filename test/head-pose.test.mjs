@@ -16,3 +16,9 @@ test('restoring raw mixer quaternion before a held track prevents cumulative hea
   assert.ok(head.quaternion.angleTo(offset)<.00001);
  }
 });
+
+test('passive sleepiness uses seated rest rather than the deeply bowed Sad clip',()=>{
+ const src=fs.readFileSync(new URL('../src/renderer/pet3d.ts',import.meta.url),'utf8');
+ assert.ok(src.includes("has('sad','hungry','bored') ? 'sad'"));
+ assert.ok(src.includes("has('sleepy') && !has('talking','attentive') && !walking && !running) state='sit'"));
+});

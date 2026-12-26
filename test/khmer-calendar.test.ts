@@ -37,3 +37,12 @@ test('calendar table is readable in a browser sandbox with neither network nor c
  assert.equal(c.poKhmerCalendar(new Date('2027-01-01T07:00:00Z')).solar,'ថ្ងៃទី១ ខែមករា ឆ្នាំ២០២៧');
  assert.equal(c.poKhmerCalendar(new Date('2028-02-29T07:00:00Z')).solar,'ថ្ងៃទី២៩ ខែកុម្ភៈ ឆ្នាំ២០២៨');
 });
+
+test('clipped and multi-part date questions use the real local calendar',()=>{
+ const date=new Date('2026-12-26T09:00:00Z'),c={now:date,language:'km',battery:null,name:'Po'};
+ for(const question of ['ជាថ្ងៃអ្វី','តើថ្ងៃនេះជាថ្ងៃទីប៉ុន្មាន? ខែអ្វី','ថ្ងៃនេះជាថ្ងៃទីប៉ុន្មាន ខែអ្វី','ថ្ងៃនេះថ្ងៃទីប៉ុន្មានខែអ្វីឆ្នាំអ្វី','ថ្ងៃនេះខែអ្វី','ថ្ងៃនេះជាឆ្នាំអ្វី']){
+  const r=quickReply(question,c);
+  assert.match(r,/ថ្ងៃសៅរ៍/);assert.match(r,/ថ្ងៃទី២៦ ខែធ្នូ ឆ្នាំ២០២៦/);
+ }
+ assert.equal(quickReply('ថ្ងៃស្អែកជាថ្ងៃអ្វី',c),null);
+});
