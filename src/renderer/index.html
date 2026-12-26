@@ -2,8 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src blob:">
-  <title>KdmvPets</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src blob:; img-src 'self' blob: data:; connect-src 'self' blob: data:">
+  <title>Po</title>
+  <link rel="stylesheet" href="../../node_modules/@fontsource/kantumruy-pro/400.css">
+  <link rel="stylesheet" href="../../node_modules/@fontsource/kantumruy-pro/600.css">
+  <link rel="stylesheet" href="../../node_modules/@fontsource/kantumruy-pro/700.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,51 +20,86 @@
 
     <div id="panel" class="solid" hidden>
       <div id="stats">
-        <label>Food<meter id="fullness" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
-        <label>Power<meter id="energy" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
-        <label>Joy<meter id="happiness" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
+        <label>អាហារ<meter id="fullness" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
+        <label>ថាមពល<meter id="energy" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
+        <label>សប្បាយ<meter id="happiness" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
       </div>
-      <div id="usage">Measuring…</div>
+      <div id="usage">កំពុងវាស់…</div>
       <div id="info"></div>
       <form id="form">
-        <input id="input" autocomplete="off" placeholder="Ask me anything…">
-        <button type="button" id="options" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
-        <button type="button" id="type" title="Type a message" aria-label="Type a message"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M17.5 10h.01M8 14h8"/></svg></button>
-        <button type="button" id="mic" title="Talk (Ctrl+Alt+V)" aria-label="Talk"><svg class="mic-icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><svg class="stop-icon" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.5"/></svg></button>
-        <button type="submit" title="Send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        <input id="input" autocomplete="off" placeholder="សួរប៉ូបានគ្រប់យ៉ាង…">
+        <button type="button" id="options" title="ការកំណត់" aria-label="ការកំណត់"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        <button type="button" id="type" title="វាយសារ" aria-label="វាយសារ"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M17.5 10h.01M8 14h8"/></svg></button>
+        <button type="button" id="mic" title="និយាយ" aria-label="និយាយ"><svg class="mic-icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><svg class="stop-icon" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.5"/></svg></button>
+        <button type="submit" title="ផ្ញើ" aria-label="ផ្ញើ"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
       </form>
       <div id="timers">
-        <span>Alert in</span>
-        <button type="button" data-minutes="3">3m</button>
-        <button type="button" data-minutes="5">5m</button>
-        <button type="button" data-minutes="10">10m</button>
-        <button type="button" data-minutes="30">30m</button>
+        <span>រំលឹកក្នុង</span>
+        <button type="button" data-reminders title="ការរំលឹក">⏰</button>
+        <button type="button" data-minutes="3">៣ន</button>
+        <button type="button" data-minutes="5">៥ន</button>
+        <button type="button" data-minutes="10">១០ន</button>
+        <button type="button" data-minutes="30">៣០ន</button>
       </div>
       <div id="clip">
-        <span title="Use the text you copied">Copied</span>
-        <button type="button" data-clip="khmer" title="Translate to Khmer">&#8594;KH</button>
-        <button type="button" data-clip="english" title="Translate to English">&#8594;EN</button>
-        <button type="button" data-clip="summary">Sum up</button>
-        <button type="button" data-clip="explain">Explain</button>
+        <span title="ប្រើអត្ថបទដែលបានចម្លង">ចម្លង</span>
+        <button type="button" data-clip="khmer" title="បកប្រែជាខ្មែរ">&#8594;ខ្មែរ</button>
+        <button type="button" data-clip="english" title="បកប្រែជាអង់គ្លេស">&#8594;អង់គ្លេស</button>
+        <button type="button" data-clip="summary">សង្ខេប</button>
+        <button type="button" data-clip="explain">ពន្យល់</button>
       </div>
       <div id="actions">
-        <button type="button" data-care="feed" title="Feed">🍙</button>
-        <button type="button" data-care="play" title="Play">⚽</button>
-        <button type="button" id="game" title="Rock, paper, scissors">&#9994;</button>
-        <button type="button" id="task" title="Add the typed text to your to-do list">&#128221;</button>
-        <button type="button" id="file" title="Summarise a text file">&#128196;</button>
-        <button type="button" id="see" title="Look at my screen (type a question first if you like)">&#128064;</button>
-        <button type="button" id="style" title="Customize your pet">&#127912;</button>
-        <button type="button" id="gear" title="API keys">&#9881;&#65039;</button>
-        <button type="button" id="close" title="Close">&#10005;</button>
+        <button type="button" data-care="feed" title="ឱ្យអាហារ">🍙</button>
+        <button type="button" data-care="play" title="លេង">⚽</button>
+        <button type="button" id="game" title="ប៉ាវស៊ីងស៊ុង">&#9994;</button>
+        <button type="button" id="task" title="បន្ថែមទៅបញ្ជីការងារ">&#128221;</button>
+        <button type="button" id="file" title="សង្ខេបឯកសារ">&#128196;</button>
+        <button type="button" id="see" title="មើលអេក្រង់">&#128064;</button>
+        <button type="button" id="style" title="តុបតែងប៉ូ">&#127912;</button>
+        <button type="button" id="gear" title="សោ API">&#9881;&#65039;</button>
+        <button type="button" id="close" title="បិទ">&#10005;</button>
       </div>
+      <form id="reminderform" hidden>
+        <div class="head"><strong>⏰ Reminders</strong><button type="button" id="reminderdone">Done</button></div>
+        <input id="rtitle" maxlength="100" autocomplete="off" placeholder="Title, e.g. Call mum" aria-label="Title">
+        <div class="quick">
+          <button type="button" data-in="10">+10 min</button>
+          <button type="button" data-in="30">+30 min</button>
+          <button type="button" data-in="60">+1 hour</button>
+          <button type="button" data-in="tomorrow">Tmrw 9am</button>
+        </div>
+        <div class="when"><input id="rtime" type="time" required aria-label="Time"><input id="rdate" type="date" aria-label="Date"></div>
+        <label>Repeat
+          <select id="rrepeat"><option value="once">Once</option><option value="daily">Every day</option><option value="weekdays">Monday to Friday</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select>
+        </label>
+        <label>Warn me early
+          <select id="rearly"><option value="0">No</option><option value="5">5 minutes before</option><option value="10">10 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option></select>
+        </label>
+        <button type="submit" id="rsave">Add reminder</button>
+        <p id="rnote" role="status"></p>
+        <ul id="rlist"></ul>
+      </form>
+      <form id="dayform" hidden>
+        <div class="head"><strong>📝 My day</strong><button type="button" id="daydone">Done</button></div>
+        <h4>To do</h4>
+        <div class="row"><input id="todotext" maxlength="120" autocomplete="off" placeholder="New task" aria-label="New task"><button type="submit">Add</button></div>
+        <ul id="todolist"></ul>
+        <h4>Countdowns</h4>
+        <div class="row"><input id="ctitle" maxlength="60" autocomplete="off" placeholder="Event" aria-label="Event name"><input id="cdate" type="date" aria-label="Event date"><button type="button" id="cadd">Add</button></div>
+        <ul id="clist"></ul>
+      </form>
       <form id="settingsform" hidden>
-        <div class="head"><strong>Settings</strong><button type="button" id="settingsdone">Done</button></div>
+        <div class="head"><strong>Po · Settings</strong><button type="button" id="settingsdone">Done</button></div>
+        <input id="settings-search" type="search" placeholder="Find a setting / ស្វែងរក" aria-label="Search settings">
+        <div id="settings-tabs" aria-label="Settings categories"></div>
         <label>Pet replies in
           <select data-setting="replyIn"><option value="km">ភាសាខ្មែរ (Khmer)</option><option value="en">English</option><option value="auto">Same as me</option></select>
         </label>
         <label>I speak
           <select data-setting="language"><option value="km-KH">Khmer</option><option value="en-US">English</option><option value="">Auto-detect</option></select>
+        </label>
+        <label>Voice engine
+          <select data-setting="engine"><option value="standard">Local voice (free)</option><option value="gemini">Gemini TTS (API key required)</option></select>
         </label>
         <label>Voice speed
           <select data-setting="voiceRate"><option value="0.85">Slow</option><option value="1">Normal</option><option value="1.2">Fast</option></select>
@@ -75,16 +113,43 @@
         <label>English voice
           <select data-setting="englishVoice" id="voices"><option value="">Default</option></select>
         </label>
+        <button type="button" data-reminders>⏰ Reminders…</button>
+        <button type="button" id="openday">📝 To-dos and countdowns…</button>
+        <button type="button" id="calendar-sync">📅 Connect / sync Mac Calendar</button>
+        <button type="button" id="calendar-disconnect">Disconnect Calendar and clear local events</button>
         <button type="button" id="testvoice">🔊 Try the voice</button>
+        <label class="check"><input type="checkbox" data-setting="cacheVoice">Save repeated voice clips locally (12 MB max)</label>
+        <button type="button" id="voice-cache-open">Open voice cache folder</button>
+        <button type="button" id="voice-cache-clear">Clear generated voice cache</button>
+        <div id="ambient-controls" class="ambient-controls"><strong>Dance to audio</strong><button id="ambient-mic" type="button">🎙 Microphone: Off</button><button id="ambient-mac" type="button">♫ Mac audio: Off</button><button id="ambient-both" type="button">Enable both sources</button><small>On-device rhythm only. No recordings or uploads.</small><small id="ambient-status" role="status"></small></div>
+        <label>Music reaction<select data-setting="musicMoodMode"><option value="auto">Auto mood</option><option value="energetic">Dance</option><option value="sad">Sad / cry</option><option value="calm">Sit calmly</option></select></label>
+        <label>Play my songs
+          <select data-setting="musicEvery"><option value="0">Off</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="30">Every 30 minutes</option></select>
+        </label>
         <label>Sing by itself
           <select data-setting="singEvery"><option value="0">Off</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="30">Every 30 minutes</option></select>
         </label>
         <label>Use skills by itself
           <select data-setting="skillEvery"><option value="0">Off</option><option value="1">Every minute</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option></select>
         </label>
+        <label class="check"><input type="checkbox" data-setting="useModels">Use downloaded 3D models</label>
         <label class="check"><input type="checkbox" data-setting="speakReplies">Read replies aloud</label>
-        <label class="check"><input type="checkbox" data-setting="wakeWord">Listen for “Hey” + name (mic stays on)</label>
-        <label class="check"><input type="checkbox" data-setting="mealReminders">Lunch and dinner reminders</label>
+        <label class="check"><input type="checkbox" data-setting="wakeWord">Wake word: “Po” / “Hey Po” / “Hi Po” (microphone stays on)</label>
+        <label>Reminder language / ភាសារំលឹក<select data-setting="reminderLanguage"><option value="km">ភាសាខ្មែរ</option><option value="en">English</option><option value="both">Khmer + English</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="speakReminders">Speak reminders aloud</label>
+        <label class="check"><input type="checkbox" data-setting="speakActions">Speak during actions and feelings</label>
+        <label>Take a break<select data-setting="breakMinutes"><option value="0">Off</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="25">25 min</option><option value="50">50 min</option><option value="90">90 min</option></select></label>
+        <label>Drink water<select data-setting="waterMinutes"><option value="0">Off</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">60 min</option><option value="120">120 min</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="eyes">Eye rest reminders</label>
+        <label>Eye rest interval<select data-setting="eyeInterval"><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option></select></label>
+        <label>Mac status report<select data-setting="statusMinutes"><option value="0">Off</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="pcAlerts">Automatic battery and memory alerts</label>
+        <label class="check"><input type="checkbox" data-setting="brightnessAdvice">Automatic brightness suggestions</label>
+        <label class="check"><input type="checkbox" data-setting="autoSleep">Bedtime reminders and sleep when away</label>
+        <label class="check"><input type="checkbox" data-setting="nightSleep">Night sleep schedule / គេងពេលយប់</label>
+        <label>Sleep from / ចូលគេងម៉ោង<select data-setting="sleepStart"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
+        <label>Wake at / ភ្ញាក់ម៉ោង<select data-setting="sleepEnd"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="mealReminders">Breakfast, lunch and dinner reminders</label>
         <label class="check"><input type="checkbox" data-setting="hourlyChime">Say the time every hour</label>
         <label class="check"><input type="checkbox" data-setting="singVoice">Sing the words out loud</label>
         <label class="check"><input type="checkbox" data-setting="stayPut">Stay where I drop it</label>
@@ -94,13 +159,13 @@
       <form id="lookform" hidden>
         <div class="head">
           <strong>Customize</strong>
-          <button type="button" id="browse">50 styles</button>
-          <button type="button" id="surprise">&#127922; Surprise me</button>
+          <button type="button" id="browse">70 styles</button>
+          <button type="button" id="surprise" title="Surprise me" aria-label="Surprise me">&#127922;</button>
           <button type="button" id="lookdone">Done</button>
         </div>
         <div id="gallery"></div>
         <input id="petname" autocomplete="off" maxlength="20" placeholder="Name your pet" aria-label="Pet name">
-        <div class="kinds" id="pets"></div>
+        <div class="kinds" id="pets"><strong>🐼 Po · Panda</strong></div>
         <div class="sizes" title="Body shape">
           <button type="button" data-look="build" data-value="slim">Slim</button>
           <button type="button" data-look="build" data-value="normal">Normal</button>
@@ -124,7 +189,25 @@
           <option value="headphones">Headphones</option>
           <option value="crown">Crown</option>
           <option value="wizard">Wizard hat</option>
+          <option value="ninja">Ninja gear</option>
+          <option value="shades">Sunglasses</option>
+          <option value="cap">Cap</option>
+          <option value="flower">Flower</option>
+          <option value="halo">Halo</option>
+          <option value="bowtie">Bow tie</option>
         </select>
+        <div class="options">
+          <label>Pattern
+            <select data-own="pattern"><option value="none">Plain</option><option value="fade">Fade</option><option value="halves">Halves</option><option value="spots">Spots</option><option value="speckle">Speckle</option><option value="bands">Bands</option><option value="stripes">Stripes</option><option value="swirl">Swirl</option><option value="rainbow">Rainbow</option></select>
+          </label>
+          <label>Pattern colour<input type="color" id="second" aria-label="Pattern colour"></label>
+          <label>Skin
+            <select data-own="surface"><option value="auto">Usual</option><option value="fur">Fur</option><option value="smooth">Smooth</option><option value="glossy">Glossy</option><option value="metal">Metal</option><option value="jelly">Jelly</option><option value="glow">Glow</option></select>
+          </label>
+          <label>Effect
+            <select data-own="effect"><option value="none">None</option><option value="sparkles">Sparkles</option><option value="hearts">Hearts</option><option value="notes">Music notes</option><option value="bubbles">Bubbles</option><option value="fire">Fire</option><option value="stars">Orbiting stars</option><option value="electric">Electric</option><option value="rainbow">Rainbow ring</option></select>
+          </label>
+        </div>
         <div class="sizes">
           <button type="button" data-look="size" data-value="0.8">Small</button>
           <button type="button" data-look="size" data-value="1">Normal</button>
@@ -134,7 +217,7 @@
       <form id="keyform" hidden>
         <label for="service">API key for</label>
         <select id="service">
-          <option value="gemini">Gemini (AI brain)</option>
+          <option value="gemini">Gemini (AI brain / voice)</option>
           <option value="openai">ChatGPT / OpenAI (AI brain)</option>
           <option value="openrouter">OpenRouter (AI brain)</option>
         </select>
@@ -146,7 +229,7 @@
       </form>
     </div>
 
-    <div id="creature" class="idle">
+    <div id="creature" class="idle" data-load="pending">
     <canvas id="pet3d" width="220" height="180"></canvas>
     <svg id="pet2d" viewBox="0 0 200 180" width="180" height="162">
       <ellipse class="shadow" cx="100" cy="168" rx="52" ry="8"/>
@@ -193,15 +276,9 @@
     </svg>
     </div>
   </div>
-  <script src="audio.js"></script>
-  <script src="pets.js"></script>
-  <script src="skills.js"></script>
-  <script src="songs.js"></script>
-  <script src="styles.js"></script>
-  <script src="music.js"></script>
-  <script src="sfx.js"></script>
-  <script src="effects.js"></script>
-  <script src="renderer.js"></script>
-  <script type="module" src="pet3d.js"></script>
+  <!-- the weather window only -->
+  <canvas id="scene"></canvas>
+  <canvas id="sky"></canvas>
+  <script src="view.js"></script>
 </body>
 </html>

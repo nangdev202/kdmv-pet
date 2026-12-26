@@ -5,8 +5,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
-    "desktop": "npm run build && node ../../node_modules/electron/cli.js electron/main.cjs"
+    "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
     "react": "^19.3.1",

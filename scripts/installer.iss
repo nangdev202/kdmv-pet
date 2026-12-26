@@ -1,15 +1,15 @@
 [Setup]
 AppId=com.kdmv.pets
-AppName=KdmvPets
+AppName=Po
 AppVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\KdmvPets
+DefaultDirName={localappdata}\Programs\Po
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableDirPage=no
 WizardStyle=modern
-OutputBaseFilename=KdmvPets-Setup-{#AppVersion}-x64
-UninstallDisplayIcon={app}\KdmvPets.exe
+OutputBaseFilename=Po-Setup-{#AppVersion}-x64
+UninstallDisplayIcon={app}\Po.exe
 Compression=lzma2/fast
 SolidCompression=yes
 
@@ -20,8 +20,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\KdmvPets"; Filename: "{app}\KdmvPets.exe"; AppUserModelID: "KdmvPets"
-Name: "{userdesktop}\KdmvPets"; Filename: "{app}\KdmvPets.exe"; Tasks: desktopicon; AppUserModelID: "KdmvPets"
+Name: "{userprograms}\Po"; Filename: "{app}\Po.exe"; AppUserModelID: "KdmvPets"
+Name: "{userdesktop}\Po"; Filename: "{app}\Po.exe"; Tasks: desktopicon; AppUserModelID: "KdmvPets"
 
 [Run]
-Filename: "{app}\KdmvPets.exe"; Description: "Launch KdmvPets"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Po.exe"; Description: "Launch Po"; Flags: nowait postinstall skipifsilent

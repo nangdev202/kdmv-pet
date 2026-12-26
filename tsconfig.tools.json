@@ -1,0 +1,15 @@
+{
+  // Scripts and tests. Node runs these .ts files directly, so nothing is written out.
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "nodenext",
+    "moduleDetection": "force",
+    "lib": ["es2023", "dom"],
+    "types": ["node"],
+    "strict": false,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["scripts/*.ts", "test/*.ts"]
+}

@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.pet3d.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": [
+    "pet3d.ts",
+    "scene-globals.d.ts",
+    "../global.d.ts"
+  ],
+  "exclude": []
+}

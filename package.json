@@ -1,19 +1,35 @@
 {
-  "name": "kdmvpets",
-  "version": "1.0.5",
+  "name": "po",
+  "version": "1.0.9",
   "description": "A desktop pet with moods and a local AI assistant",
-  "main": "src/main.js",
+  "main": "out/main.js",
   "scripts": {
-    "build": "node scripts/build.js",
-    "build:installer": "node scripts/build.js --installer",
-    "start": "electron .",
-    "test": "node --test"
+    "compile": "node scripts/compile.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.pet3d.json --noEmit && tsc -p tsconfig.tools.json",
+    "build": "npm run tauri:build",
+    "build:installer": "npm run tauri:build",
+    "start": "npm run tauri:dev",
+    "test": "npm run compile && node --test",
+    "tauri:prepare": "node scripts/tauri-prepare.ts",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "electron:build": "npm run compile && node scripts/build.ts",
+    "electron:installer": "npm run compile && node scripts/build.ts --installer",
+    "electron:start": "npm run compile && electron .",
+    "dev": "npm run tauri:dev"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "@tailwindcss/cli": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^24.19.5",
+    "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2"
   },
   "dependencies": {
     "@fontsource/kantumruy-pro": "^5.3.1",
     "three": "^0.188.0"
-  }
+  },
+  "productName": "Po"
 }

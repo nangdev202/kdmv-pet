@@ -1,118 +1,41 @@
-# KdmvPets
+# Po · ប៉ូ
+A Khmer-first animated desktop panda and smart assistant for macOS, with English support. Po stays on the desktop, looks after its own energy and moods, and helps with daily reminders and local computer questions.
 
-Mochi is a desktop pet for Windows. Keep Mochi company while you work, set a focus timer, or ask for a reminder. The pet and built-in timers work without an AI model or API key.
+## Run and install
+- Development: Node.js 24, then `npm ci`, `npm start`.
+- Type and regression checks: `npm run typecheck`, `npm test`.
+- Production package: `npm run build`. On Apple Silicon, the output is `dist/Po-1.0.9-mac-arm64.zip` and a signed local `Po.app` under the new build folder. The signature is ad-hoc (not notarized).
+- Copy the app to Applications; quit the previous version before running it. Keep the existing Application Support folder for upgrades. Do not bundle .env or API keys.
+- Start at Login is selectable in the tray menu. macOS asks for microphone, system audio and Calendar permissions only when the associated feature is used. Calendar sync is opt-in.
+- Windows build scripts remain available; the current release and live checks are on macOS, not Windows.
 
-## Get started
+## Daily use
+- Say **Po**, **Hey Po** or **Hi Po**, or double-click the panda. Po acknowledges with a short locally stored Khmer greeting; then it listens for the question.
+- Chat controls and Khmer messages use ប៉ូ. English replies remain available.
+- Configure break, hydration, meals, eye rest, Mac status and personal reminders; choose Khmer/English/both for spoken reminders.
+- Configure night sleep hours (default **22:00–06:00**). At night Po remains asleep unless explicitly addressed or clicked; daytime automatic rests last 5–15 seconds.
+- Morning, afternoon, evening and weekend prompts rotate using local date and hour. Public fixed-date celebrations are announced once per day. To read personal events, use Daily → Connect / sync Mac Calendar and approve macOS Calendar access. Subscribed calendars are supported through the user's Mac Calendar; no separate internet holiday feed is required.
+- Po reacts to its own playlist or permitted mic/Mac audio. Mood detection estimates happy/energetic, calm and sad; it does not identify every song accurately. It keeps no music recording.
 
-### Install on Windows
+## Offline-first chat
+1. Answer simple questions from live local data (time/date, battery, brightness, CPU, RAM, active use), without a model.
+2. Reuse a safe, matching stable informational answer from local memory; never reuse a stale machine reading or re-run an earlier action.
+3. For a new harder question, Auto mode uses locally installed Ollama. On this Mac: Gemma 4 12B for Khmer, Qwen 3.5 4B for English where available.
+4. A configured online AI can be a fallback if the local model fails and a connection is available. Local-only mode prohibits cloud use.
+5. Explicitly remembered facts, recent conversation and action names remain on disk; raw microphone audio is not saved.
 
-Quit any running copy from the tray, then open `KdmvPets-Setup-1.0.5-x64.exe`. Setup installs for your Windows account and adds a Start menu shortcut. To uninstall, open Settings > Apps > Installed apps.
+## Local voice
+`voice/local_speech_server.py` is the active Python server: MLX Whisper for wake words and English, Khmer-trained Tha-ASR for Khmer dictation, MMS for Khmer speech. English can use the system voice. The speech environment and cached weights are separate from the packaged app; this Mac already has them.
+Use `voice/check_local_speech.py` with the existing speech venv to verify dependencies without downloading anything. The previous unused VoxCPM scripts have been archived outside the active project.
+Settings → Voice offers local speech, optional Gemini, wake word, voice cache enable/disable, open folder and clear generated cache. Frequently reused generated Khmer voice clips are stored locally, with a **12 MB** cache cap. The wake acknowledgment is bundled as a 36 KB clip. No recording of the user's microphone is retained.
 
-### Run a portable build
+## Local data and limits
+- Po uses Electron's user-data folder under macOS Library/Application Support. An existing legacy folder is retained during upgrade so preferences and encrypted keys survive; the Open voice cache button reveals the exact folder. 
+- `pet.json`: settings, care statistics, reminders, memory, answer cache (120 entries, 30-day TTL), recent text history (400 messages), daily aggregate habit history (60 days), Calendar cache (up to 300 events for 31 days). Data is atomically replaced to reduce interrupted-save corruption.
+- Voice cache: generated WAVs only, up to 12 MB. Calendar can be disconnected and its stored event cache cleared from settings.
+- Keep .env private; optional API keys are not distributed. The local AI weights are large and are not included in the app ZIP. Electron/Three.js 3D and local ML models cannot guarantee a 250 MB RAM ceiling.
 
-Extract the entire Windows ZIP into a folder you plan to keep. Open `KdmvPets.exe` inside the extracted folder. Keep the executable with its supporting files.
+## Project layout
+`src/` production TypeScript, `src/renderer/` chat, animation, snow and music, `voice/` local Python speech, `models/` active Panda GLB, `scripts/` type compilation/package/animation export, `test/` regression tests, `prototype/` isolated experiments for future pets (not shipped), `docs/` design and testing notes.
 
-To launch Mochi when you sign in, right-click the pet or its system tray icon and check **Start with Windows**. Uncheck it to stop automatic launches. If you move the app, turn startup off before moving it and back on from the new location.
-
-### Run from source
-
-Install [Node.js](https://nodejs.org/) with npm and download or clone this repository. Open a terminal in the project folder and run the following commands.
-
-```sh
-npm ci
-npm start
-```
-
-On Windows, you can also double-click `start.bat`. It runs `npm install` if the dependencies folder is missing.
-
-## Controls
-
-| Action | Control |
-| --- | --- |
-| Pet Mochi | Click or rub the pointer back and forth over the pet |
-| Move or toss Mochi | Drag and release, or flick to throw |
-| Open or close chat | Double-click Mochi or press **Ctrl+Alt+P** |
-| Hide or show Mochi | **Ctrl+Alt+H** |
-| Open settings or quit | Right-click Mochi or the tray icon |
-
-## Make Mochi yours
-
-- **Look** lets you choose a pet, colour, accessory and size. Switch off **3D look** for a flat 2D pet.
-- **Movement** controls how active Mochi is and whether the pet follows your mouse.
-- **Play and care** includes snacks, tricks and a ball game. Caring for Mochi, finishing tasks and completing focus sessions build friendship and unlock outfits.
-- **Alerts and power → Power** controls when Mochi runs out of energy and how long naps last. **Quiet mode** silences chatter and sounds while keeping visual alerts.
-- **Weather** adds seasonal effects across the desktop. Clicks pass through them. Choose **Off** for a clear screen.
-
-Press 🎨 in the chat panel (or right-click, **Look**, **Customize**) to change the pet's name, shape, colour, accessory and size.
-
-Power behaves like real energy. It drains slowly while Mochi is awake (about 4 hours from full, faster when hungry), and playing, games and active tricks use it up. When worn out, Mochi will not play and naps (in a nightcap, dreaming) for about 5 minutes. Food restores a little.
-
-## Everyday helpers
-
-For a quick reminder, type a message in chat and press **3m**, **5m**, **10m** or **30m**. You can snooze the alert when it appears.
-
-Open **Helpers** for a stopwatch, focus sessions, to-dos and favourite apps, files or folders. **Today** shows your focus minutes, completed tasks and glasses of water. Under **Alerts and power**, you can enable stretch, water and eye-rest reminders.
-
-With chat set up, try asking Mochi to do something specific.
-
-- “Remind me in 10 minutes to drink water.”
-- “Wake me at 07:00 every day.”
-- “Add buy rice to my list.”
-- “Open calculator.”
-- “Remember that I like iced coffee.”
-
-## Set up AI chat
-
-1. Install [Ollama](https://ollama.com/) and download a model that fits your PC. Run `ollama list` to check which models are installed.
-2. Open **AI** in the right-click menu and select a model. KdmvPets connects to Ollama at `127.0.0.1:11434` and tries to start it when needed.
-3. Double-click Mochi and send a message. To use Gemini, OpenAI or OpenRouter, open the gear in chat and add a provider key.
-
-**Local first** is the default. If Ollama fails, regular chat can fall back to a configured online provider. Mochi tells you when that happens. For local chat, choose **AI → AI brain → Local only (Ollama)** and select a locally installed model. Ollama models marked **runs online** use a remote service.
-
-### What gets shared
-
-| Feature | Data used |
-| --- | --- |
-| Chat and memory | The answering provider receives your message and saved facts. Remove facts under **What I remember**. |
-| Clipboard | Copy text and choose **→KH**, **→EN**, **Sum up** or **Explain**. These actions use Ollama under **Local first**. Selecting an online provider explicitly sends it the text. |
-| File summary | The file button summarises up to the first 4,000 characters of a text file. It follows the same provider rules as clipboard actions. |
-| Screen question | The eyes button captures the display Mochi is on and sends one image to a vision-capable Ollama model. KdmvPets does not save the screenshot. |
-
-### Voice
-
-Voice chat runs on your computer. Press **Ctrl+Alt+V** (**⌘⌥V** on a Mac) or the mic button, and choose your spoken language under **I speak**. The system voice reads English replies. Turn on **Listen for “Hey Mochi”** in the menu to start talking without a key press; the microphone then stays on, and speech is checked on your computer.
-
-On Apple silicon, microphone input and the Khmer voice need a Python environment in the app's data folder (`speech/venv`) with `mlx-whisper`, `transformers` and `torch`, plus the models `mlx-community/whisper-large-v3-turbo`, `Thareah/Tha-ASR` and `facebook/mms-tts-khm` (non-commercial licence). The speech server never goes online.
-
-## Test and build
-
-Run these commands from the project folder after installing dependencies.
-
-| Command | Result |
-| --- | --- |
-| `npm test` | Runs the Node.js test suite |
-| `npm run build` | Packages the app on Windows and prints the executable and ZIP paths |
-| `npm run build:installer` | Creates a setup EXE in `dist/` on Windows x64 with Inno Setup 6.3+ |
-
-The build writes an unpacked app and `KdmvPets-<version>-win-<arch>.zip` under `dist/`. It includes Electron and the app’s runtime dependencies. Ollama models, the optional VoxCPM Python environment and personal voice samples are separate.
-
-### Project layout
-
-| Path | Responsibility |
-| --- | --- |
-| `src/main.js` | Windows, tray menus, shortcuts, startup, reminders and saved state |
-| `src/brain.js` | Pet needs and moods |
-| `src/ai.js` and `src/tools.js` | Model requests and actions Mochi can perform |
-| `src/speech.js` and `src/voxcpm.js` | Speech integrations |
-| `src/renderer/` | Chat interface, pet animations and weather |
-| `scripts/build.js` | Portable Windows packaging |
-
-## License
-
-[MIT](LICENSE)
-
-## Mac
-
-The Mac app has to be built on macOS. On GitHub, open **Actions**, choose **Build apps** and press **Run workflow**, then download the zip for your Mac (macos-latest is for Apple Silicon, macos-15-intel for Intel). On a Mac you can also run `npm ci` and `npm run build`.
-
-The app is not notarised by Apple, so the first time macOS blocks it: open **System Settings**, **Privacy & Security**, and press **Open Anyway**.
+See [Architecture and new flow](docs/virtual-pet-architecture.md), [Verification checklist](docs/verification.md), [Prototype review](prototype/README.md) and [Panda asset notes](models/README.md).

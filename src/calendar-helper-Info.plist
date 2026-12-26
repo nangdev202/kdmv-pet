@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.kdmv.pets.calendar</string>
+<key>CFBundleName</key><string>Po Calendar</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Po reads upcoming events locally to remind you. It does not send your calendar online.</string>
+<key>NSCalendarsUsageDescription</key><string>Po reads upcoming calendar events to remind you.</string>
+</dict></plist>

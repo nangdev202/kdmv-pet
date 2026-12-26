@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "module": "esnext", "moduleResolution": "bundler" },
+  "include": ["src/renderer/pet3d.ts", "src/renderer/scene-globals.d.ts", "src/global.d.ts"],
+  "exclude": []
+}

@@ -5,3 +5,18 @@ voice/samples/
 voice/mochi_voice.wav
 # the user's own music
 song/
+out/
+
+# Local API credentials (never commit)
+.env
+.env.*
+!.env.example
+
+# Python bytecode caches
+__pycache__/
+*.pyc
+
+# Separate Tauri migration build output
+tauri-dist/
+prototype/viewer/node_modules/
+prototype/viewer/dist/

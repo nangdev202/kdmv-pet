@@ -1,6 +1,21 @@
-@import url('../../node_modules/@fontsource/kantumruy-pro/400.css');
-@import url('../../node_modules/@fontsource/kantumruy-pro/600.css');
-@import url('../../node_modules/@fontsource/kantumruy-pro/700.css');
+@import "tailwindcss/theme.css" layer(theme);
+/* source(none): no utility classes are generated from the code, so none can collide with the pet's
+   own class names. The utilities are only used through @apply below. */
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@theme inline {
+  --spacing: 1px; /* p-13 is 13px: the page's root font size is not 16px */
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-surface: var(--surface);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-strong: var(--accent-strong);
+  --color-on-accent: #1c2033;
+}
 
 /* Colours follow the pet's theme: renderer.js sets --skin, --belly and --limb on the page. */
 :root {
@@ -19,67 +34,57 @@
 }
 
 html, body {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-  background: transparent;
+  @apply m-0 h-full overflow-hidden bg-transparent select-none;
   font: 14px/1.45 "Kantumruy Pro", "Segoe UI", "Khmer UI", "Leelawadee UI", system-ui, sans-serif;
-  user-select: none;
+}
+
+/* The weather window: flakes over the whole screen, and the snow scene at the bottom right. */
+#sky {
+  @apply relative block h-screen w-screen;
+}
+#scene {
+  @apply absolute right-0 bottom-0 h-270 w-420;
 }
 
 #stack {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
+  @apply flex h-full flex-col items-center justify-end;
 }
 
 [hidden] { display: none !important; }
 
 #bubble, #panel {
-  box-sizing: border-box;
-  width: 312px;
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 20px;
+  @apply box-border w-312 rounded-[20px] border border-line bg-surface text-ink;
   box-shadow: var(--shadow);
 }
 
-#panel, #creature { flex: none; }
+#panel, #creature {
+  @apply flex-none;
+}
 
 #bubble {
+  @apply mb-8 max-h-170 min-h-0 overflow-y-auto px-16 py-13 text-[14.5px] leading-[1.55] whitespace-pre-wrap wrap-anywhere select-text;
   flex: 0 1 auto;
-  min-height: 0;
-  max-height: 170px;
-  overflow-y: auto;
-  padding: 13px 16px;
-  margin-bottom: 8px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-  font-size: 14.5px;
-  line-height: 1.55;
 }
 
 #bubble::-webkit-scrollbar { width: 6px; }
 #bubble::-webkit-scrollbar-track { margin: 10px 0; }
 #bubble::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 3px; }
 
-#panel { padding: 13px; margin-bottom: 4px; }
+#panel {
+  @apply mb-4 p-13;
+}
 
 /* ---- stats ---- */
 
-#stats { display: flex; gap: 10px; margin-bottom: 9px; }
-#stats label { flex: 1; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+#stats {
+  @apply mb-9 flex gap-10;
+}
+#stats label {
+  @apply flex-1 text-[12px] font-semibold text-ink-soft;
+}
 
 #stats meter {
-  appearance: none;
-  display: block;
-  width: 100%;
-  height: 8px;
-  margin-top: 3px;
+  @apply mt-3 block h-8 w-full appearance-none;
 }
 
 meter::-webkit-meter-bar { height: 8px; border: none; border-radius: 4px; background: var(--line); }
@@ -90,83 +95,156 @@ meter::-webkit-meter-optimum-value { background: #3fbf7f; }
 meter::-webkit-meter-suboptimum-value { background: #f5ad3d; }
 meter::-webkit-meter-even-less-good-value { background: #f0647a; }
 
-#info { margin-bottom: 8px; font-size: 11px; text-align: center; color: var(--ink-soft); white-space: pre-wrap; }
+#info {
+  @apply mb-8 text-center text-[11px] whitespace-pre-wrap text-ink-soft;
+}
 #info:empty { display: none; }
-#usage { margin-bottom: 8px; font-size: 11px; text-align: center; color: var(--ink-soft); white-space: pre-wrap; font-variant-numeric: tabular-nums; }
+#usage {
+  @apply mb-8 text-center text-[11px] whitespace-pre-wrap text-ink-soft tabular-nums;
+}
 
 /* ---- fields and buttons ---- */
 
 #input, #key, #service {
-  border: 1.5px solid transparent;
-  border-radius: 12px;
-  background: var(--field);
+  @apply rounded-[12px] border-[1.5px] border-solid border-transparent bg-field;
   color: inherit;
   font: inherit;
   transition: border-color 0.15s, background-color 0.15s;
 }
 
-#input, #key { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; padding: 0 13px; }
-#input::placeholder, #key::placeholder { color: var(--ink-soft); }
-#input:focus, #key:focus, #service:focus { outline: none; background: rgb(255 255 255 / 0.16); border-color: var(--accent); }
+#input, #key {
+  @apply box-border h-40 min-w-0 flex-1 px-13 py-0;
+}
+#input::placeholder, #key::placeholder {
+  @apply text-ink-soft;
+}
+#input:focus, #key:focus, #service:focus {
+  @apply border-accent bg-white/16 outline-none;
+}
 
 button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  padding: 4px 14px;
-  border: none;
-  border-radius: 12px;
-  background: var(--accent-soft);
+  @apply inline-flex min-h-36 cursor-pointer items-center justify-center rounded-[12px] border-none bg-accent-soft px-14 py-4 font-semibold whitespace-nowrap;
   color: inherit;
   font: inherit;
   font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
   transition: background-color 0.15s, transform 0.1s;
 }
 
-button:hover:enabled { background: var(--accent-hover); }
+button:hover:enabled {
+  @apply bg-accent-hover;
+}
 button:active:enabled { transform: scale(0.95); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button:disabled { opacity: 0.5; cursor: default; }
+button:disabled {
+  @apply cursor-default opacity-50;
+}
 button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---- chat row ---- */
 
-#form { display: flex; gap: 6px; }
+#form {
+  @apply flex gap-6;
+}
 #form button { flex: none; width: 40px; height: 40px; padding: 0; }
-#form button[type="submit"] { background: var(--accent); color: #1c2033; }
+#form button[type="submit"] {
+  @apply bg-accent text-on-accent;
+}
 #form button[type="submit"]:hover { background: color-mix(in srgb, var(--accent) 80%, var(--ink)); }
-#mic.on, #mic.on:hover:enabled { background: #ff8fa6; color: #1c2033; }
+#mic.on, #mic.on:hover:enabled {
+  @apply bg-[#ff8fa6] text-on-accent;
+}
 
 /* ---- shortcut rows ---- */
 
-#timers, #clip { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-#timers span, #clip span { width: 50px; flex: none; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
-#timers button, #clip button { flex: 1 1 auto; min-height: 32px; padding: 0 4px; border-radius: 10px; font-size: 13px; }
+#timers, #clip {
+  @apply mt-8 flex items-center gap-6;
+}
+#timers span, #clip span {
+  @apply w-50 flex-none text-[12px] font-semibold text-ink-soft;
+}
+#timers button, #clip button {
+  @apply min-h-32 flex-auto rounded-[10px] px-4 py-0 text-[13px];
+}
 
-#actions { display: flex; gap: 3px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-#actions button { flex: 1; min-width: 0; height: 36px; padding: 0; font-size: 17px; font-weight: 400; background: var(--field); }
-#actions button:hover { background: var(--accent-hover); }
-#close { color: var(--ink-soft); }
-#actions #close:hover { background: rgb(240 100 122 / 0.3); color: #ffc2cd; }
+#actions {
+  @apply mt-10 flex gap-3 border-t border-line pt-10;
+}
+#actions button {
+  @apply h-36 min-w-0 flex-1 bg-field p-0 text-[17px] font-normal;
+}
+#actions button:hover {
+  @apply bg-accent-hover;
+}
+#close {
+  @apply text-ink-soft;
+}
+#actions #close:hover {
+  @apply text-[#ffc2cd];
+  background: rgb(240 100 122 / 0.3);
+}
 
 /* ---- customize ---- */
 
-#lookform { display: flex; flex-direction: column; gap: 9px; }
-#lookform .head { display: flex; align-items: center; gap: 6px; }
-#lookform .head strong { margin-right: auto; font-size: 15px; }
-#lookform .head button { min-height: 30px; padding: 0 11px; font-size: 12.5px; }
-#petname, #wear { box-sizing: border-box; width: 100%; height: 36px; padding: 0 11px; border: none; border-radius: 12px; background: var(--field); color: inherit; font: inherit; }
+#lookform {
+  @apply flex flex-col gap-9;
+}
+#lookform .head {
+  @apply flex items-center gap-6;
+}
+#lookform .head strong {
+  @apply mr-auto text-[15px];
+}
+#lookform .head button {
+  @apply min-h-30 px-11 py-0 text-[12.5px];
+}
+#petname, #wear {
+  @apply box-border h-36 w-full rounded-[12px] border-none bg-field px-11 py-0;
+  color: inherit;
+  font: inherit;
+}
 #petname:focus-visible, #wear:focus-visible { outline: 2px solid var(--accent); }
-.kinds, .sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.kinds h4 {
+  @apply m-0 text-[12px] text-ink-soft;
+  grid-column: 1 / -1;
+}
+.kinds, .sizes {
+  @apply grid grid-cols-[repeat(3,1fr)] gap-6;
+}
 .kinds { max-height: 108px; overflow-y: auto; }
 .kinds::-webkit-scrollbar { width: 5px; }
 .kinds::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 3px; }
-.kinds button, .sizes button { min-height: 32px; padding: 0; font-size: 13px; background: var(--field); }
-#lookform [aria-pressed="true"]:not(.swatch) { background: var(--accent); color: #1c2033; }
-.colours { display: flex; justify-content: space-between; align-items: center; padding: 3px 4px; }
+.kinds button, .sizes button {
+  @apply min-h-32 bg-field p-0 text-[13px];
+}
+#lookform [aria-pressed="true"]:not(.swatch) {
+  @apply bg-accent text-on-accent;
+}
+.options {
+  @apply grid grid-cols-[1fr_1fr] gap-6 text-[12px] font-semibold;
+}
+.options label {
+  @apply flex min-w-0 flex-col gap-2 text-ink-soft;
+}
+.options select, .options input {
+  @apply box-border h-30 w-full rounded-[10px] border-none bg-field px-8 py-0 text-ink;
+  font: inherit;
+}
+/* Customize has more than fits above the pet, so it scrolls. */
+#lookform {
+  max-height: 370px;
+  overflow: hidden auto;
+  gap: 7px;
+}
+#lookform::-webkit-scrollbar { width: 5px; }
+#lookform::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 3px; }
+#lookform > * {
+  @apply flex-none;
+}
+#lookform .head button { padding: 0 8px; }
+#lookform .kinds { max-height: 150px; }
+.colours {
+  @apply flex items-center justify-between px-4 py-3;
+}
 #lookform .swatch, #color { width: 26px; height: 26px; min-height: 0; padding: 0; border: none; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(30 34 60 / 0.12); cursor: pointer; }
 #color { overflow: hidden; background: conic-gradient(#ff6b8a, #ffd25a, #6cd67a, #5ab8ff, #b07cff, #ff6b8a); }
 #color::-webkit-color-swatch-wrapper { padding: 7px; }
@@ -175,17 +253,27 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #panel.customizing > :not(#lookform) { display: none; }
 
 /* Only the input, unless the API keys or Customize forms were opened from the menu. */
-#panel.compact:not(.keys):not(.customizing):not(.settings) > :not(#form) { display: none; }
+#panel.compact:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) > :not(#form) { display: none; }
 
 /* ---- API keys ---- */
 
-#keyform { margin-top: 10px; font-size: 12px; }
-#keyform label { display: block; margin-bottom: 4px; font-weight: 600; color: var(--ink-soft); }
-#keyform div { display: flex; gap: 6px; margin: 6px 0; }
-#service { width: 100%; height: 38px; padding: 0 9px; }
+#keyform {
+  @apply mt-10 text-[12px];
+}
+#keyform label {
+  @apply mb-4 block font-semibold text-ink-soft;
+}
+#keyform div {
+  @apply mx-0 my-6 flex gap-6;
+}
+#service {
+  @apply h-38 w-full px-9 py-0;
+}
 #panel.keys #timers, #panel.keys #clip, #panel.keys #stats, #panel.keys #usage { display: none; }
 
-#bubble button { min-height: 32px; margin: 8px 6px 0 0; padding: 0 14px; font-size: 13px; }
+#bubble button {
+  @apply mt-8 mr-6 mb-0 ml-0 min-h-32 px-14 py-0 text-[13px];
+}
 
 /* ---- creature ---- */
 
@@ -310,19 +398,33 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 
 #panel:not(.compact) #type { display: none; }
 
-#panel.compact:not(.keys):not(.customizing):not(.settings) { width: auto; min-width: 0; max-width: 312px; padding: 9px; border-radius: 99px; }
-#panel.compact.typing:not(.keys):not(.customizing):not(.settings), #panel.compact:not(.keys):not(.customizing):not(.settings):has(#status) { width: 312px; }
+#panel.compact:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) { width: auto; min-width: 0; max-width: 312px; padding: 9px; border-radius: 99px; }
+#panel.compact.typing:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning), #panel.compact:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning):has(#status) { width: 312px; }
 #panel.compact:not(.typing) #input, #panel.compact:not(.typing) #form button[type="submit"] { display: none; }
 
 /* ---- settings ---- */
 
 #settingsform { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
-#settingsform .head { display: flex; align-items: center; justify-content: space-between; }
-#settingsform .head strong { font-size: 15px; }
-#settingsform .head button { min-height: 30px; font-size: 12.5px; }
-#settingsform label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
-#settingsform label.check { justify-content: flex-start; }
-#settingsform select { width: 160px; height: 32px; padding: 0 8px; border: none; border-radius: 10px; background: var(--field); color: inherit; font: inherit; }
+#settingsform .head {
+  @apply flex items-center justify-between;
+}
+#settingsform .head strong {
+  @apply text-[15px];
+}
+#settingsform .head button {
+  @apply min-h-30 text-[12.5px];
+}
+#settingsform label {
+  @apply flex items-center justify-between gap-8 font-semibold;
+}
+#settingsform label.check {
+  @apply justify-start;
+}
+#settingsform select {
+  @apply h-32 w-160 rounded-[10px] border-none bg-field px-8 py-0;
+  color: inherit;
+  font: inherit;
+}
 #settingsform input { accent-color: var(--accent); }
 #panel.settings > :not(#settingsform) { display: none; }
 #settingsform { max-height: 360px; overflow-y: auto; }
@@ -330,9 +432,139 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #creature { position: relative; }
 #effects { position: absolute; left: 50%; bottom: 0; width: 220px; height: 200px; margin-left: -110px; pointer-events: none; }
 #gallery { display: none; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 290px; overflow-y: auto; padding-right: 2px; }
-#gallery h4 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 12px; opacity: 0.75; }
-#gallery button { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 8px; font-size: 12px; text-align: left; background: var(--field); }
+#gallery h4 {
+  @apply mt-6 mb-0 text-[12px] opacity-75;
+  grid-column: 1 / -1;
+}
+#gallery button {
+  @apply flex min-h-34 items-center gap-7 bg-field px-8 py-0 text-left text-[12px];
+}
 #gallery button::before { content: ''; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--dab, var(--accent)); }
 #gallery button[data-value=""] { grid-column: 1 / -1; justify-content: center; }
 #lookform.browsing #gallery { display: grid; }
 #lookform.browsing > :not(.head, #gallery), #lookform.browsing #surprise { display: none; }
+
+/* ---- reminders ---- */
+#panel.reminding > :not(#reminderform) { display: none; }
+#reminderform {
+  @apply flex max-h-390 flex-col gap-6 overflow-y-auto text-[12.5px];
+}
+#reminderform > * {
+  @apply flex-none;
+}
+#reminderform .head {
+  @apply flex items-center justify-between;
+}
+#reminderform .head strong {
+  @apply text-[15px];
+}
+#reminderform button {
+  @apply min-h-30 text-[12.5px];
+}
+#reminderform label {
+  @apply flex items-center justify-between gap-8 font-semibold;
+}
+#reminderform input, #reminderform select {
+  @apply box-border h-32 rounded-[10px] border-none bg-field px-9 py-0;
+  color: inherit;
+  font: inherit;
+}
+#reminderform label input, #reminderform label select {
+  @apply w-160;
+}
+#reminderform .quick {
+  @apply grid grid-cols-[repeat(4,1fr)] gap-4;
+}
+#reminderform .quick button {
+  @apply p-0 text-[11.5px];
+}
+#reminderform .when {
+  @apply grid grid-cols-[1fr_1fr] gap-6;
+}
+#reminderform .when input {
+  @apply w-full;
+}
+#reminderform #rsave {
+  @apply bg-accent font-bold text-on-accent;
+}
+#rnote {
+  @apply m-0 font-semibold;
+}
+#rnote:empty { display: none; }
+#rlist {
+  @apply m-0 list-none p-0;
+}
+#rlist li {
+  @apply flex items-center gap-5 border-t border-white/12 px-0 py-6;
+}
+#rlist div {
+  @apply min-w-0 flex-1;
+}
+#rlist b, #rlist small {
+  @apply block wrap-anywhere;
+}
+#rlist small {
+  @apply opacity-75;
+}
+
+/* ---- to-dos and countdowns ---- */
+#panel.planning > :not(#dayform) { display: none; }
+#dayform {
+  @apply flex max-h-390 flex-col gap-6 overflow-y-auto text-[12.5px];
+}
+#dayform > * {
+  @apply flex-none;
+}
+#dayform .head {
+  @apply flex items-center justify-between;
+}
+#dayform .head strong {
+  @apply text-[15px];
+}
+#dayform h4 {
+  @apply mt-4 mb-0 opacity-75;
+}
+#dayform button {
+  @apply min-h-30 text-[12.5px];
+}
+#dayform .row {
+  @apply flex gap-5;
+}
+#dayform input {
+  @apply box-border h-32 min-w-0 flex-1 rounded-[10px] border-none bg-field px-9 py-0;
+  color: inherit;
+  font: inherit;
+}
+#dayform input[type="date"] {
+  flex: 0 0 118px;
+}
+#dayform ul {
+  @apply m-0 list-none p-0;
+}
+#dayform li {
+  @apply flex items-center gap-5 border-t border-white/12 px-0 py-5;
+}
+#dayform li div {
+  @apply min-w-0 flex-1;
+}
+#dayform li b, #dayform li small {
+  @apply block wrap-anywhere;
+}
+#dayform li small {
+  @apply opacity-75;
+}
+#dayform li small:empty { display: none; }
+#todolist:empty::after { content: 'Nothing to do. Nice!'; opacity: 0.7; }
+
+#settings-search { width:100%; min-height:33px; border-radius:10px; background:var(--field); padding:6px 10px; }
+#settings-tabs { display:flex; flex-wrap:wrap; gap:5px; }
+#settings-tabs button { flex:1; min-width:55px; font-size:11px; }
+#settingsform .settings-card { display:flex; flex-direction:column; gap:9px; padding:12px; border:1px solid rgba(110,130,145,.18); border-radius:14px; background:rgba(120,140,155,.065); }
+#settingsform .settings-card[hidden], #settingsform .settings-card > [hidden]{display:none!important}
+.settings-card h3 { margin:0; font-size:13px; letter-spacing:.02em; font-weight:700; }
+.ambient-controls { display:flex; flex-direction:column; gap:5px; }
+.ambient-controls small { opacity:.8; font-size:10px; line-height:1.35; }
+
+/* Keep the 2D fallback visible if the 3D model is still loading. */
+
+#settings-tabs button.selected {background:#314c67;color:#fff;box-shadow:0 1px 4px #0003}
