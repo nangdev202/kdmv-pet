@@ -828,11 +828,15 @@ async function onClip(wav) {
   }
 }
 
+let wakeRetryAfter=0;
 function updateWake() {
-  if (wakeWord && !musicOn && !document.hidden && !busyTalking() && Date.now() >= wakeAfter) voiceIO.startWake(onClip).catch((error) => say('មីក្រូហ្វូនមិនអាចដំណើរការ។ សូមពិនិត្យសិទ្ធិមីក្រូហ្វូន។'));
+  if(Date.now()<wakeRetryAfter)return;
+  if (wakeWord && !musicOn && !document.hidden && !busyTalking() && Date.now() >= wakeAfter) voiceIO.startWake(onClip).catch((error) => {wakeRetryAfter=Date.now()+15000;say('មីក្រូហ្វូនមិនអាចដំណើរការ។ សូមពិនិត្យសិទ្ធិមីក្រូហ្វូន។');});
   else voiceIO.stopWake();
 }
 document.addEventListener('visibilitychange', updateWake);
+// Recover wake detection after a notice or temporary microphone interruption.
+setInterval(()=>{if(!checkingWake)updateWake();},1500);
 $('gear').addEventListener('click', () => {
   if ($('keyform').hidden) showKeyForm();
   else {

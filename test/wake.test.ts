@@ -32,3 +32,8 @@ test('Po wakes on both greetings and common speech spellings', () => {
 test('Po detects its greeting in a longer clip', () => { assert.strictEqual(heardWake('hello, hey Po!', 'Po'), ''); });
 
 test('Po recognises its name alone and observed mispronunciations', () => { for(const greeting of ['Po', 'Poe', 'Hey Ho!', 'Hey Bo', 'Hi Paul', 'ប៉ូ']) assert.strictEqual(heardWake(greeting,'Po'),''); });
+
+test('standalone Po calls recognise speech spelling variations without matching unrelated sentences',()=>{
+ for(const phrase of ['Paul','Pole','pooh','Bo','HeyPo','Heybo','Po Po','ប៉ូ'])assert.equal(heardWake(phrase,'Po'),'');
+ for(const phrase of ['Paul went home','Power','people','please pour water'])assert.equal(heardWake(phrase,'Po'),null);
+});

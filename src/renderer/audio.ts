@@ -14,10 +14,11 @@ const voiceIO = (() => {
   let playbackId = 0;
   let nativeStop:Promise<any>=Promise.resolve();
   let lipFrame=0,lipStart:(()=>void)|null=null;
-  function clearLip(){cancelAnimationFrame(lipFrame);lipFrame=0;lipStart=null;window.poSpeechMouth=0;}
+  function mouthLevel(level:number){window.poSpeechMouth=level;document.getElementById('status')?.style.setProperty('--speech-level',String(level));}
+  function clearLip(){cancelAnimationFrame(lipFrame);lipFrame=0;lipStart=null;mouthLevel(0);}
   function followLip(profile:any,clock:()=>number,id:number){
     clearLip();
-    const loop=()=>{if(id!==playbackId){clearLip();return;}window.poSpeechMouth=window.poLipSync.sample(profile,clock());lipFrame=requestAnimationFrame(loop);};
+    const loop=()=>{if(id!==playbackId){clearLip();return;}mouthLevel(window.poLipSync.sample(profile,clock()));lipFrame=requestAnimationFrame(loop);};
     lipFrame=requestAnimationFrame(loop);
   }
   // Native playback sends a start event only after afplay actually starts.
@@ -191,7 +192,7 @@ const voiceIO = (() => {
       if (chosen) utterance.voice = chosen;
       utterance.rate = rate;
       const id=playbackId;let wordTimer:ReturnType<typeof setTimeout>;
-      const pulse=()=>{if(id!==playbackId)return;window.poSpeechMouth=.55;clearTimeout(wordTimer);wordTimer=setTimeout(()=>{if(id===playbackId)window.poSpeechMouth=0;},160);};
+      const pulse=()=>{if(id!==playbackId)return;mouthLevel(.55);clearTimeout(wordTimer);wordTimer=setTimeout(()=>{if(id===playbackId)mouthLevel(0);},160);};
       const finish=()=>{clearTimeout(wordTimer);if(id===playbackId)clearLip();resolve(undefined);};
       player={finish};utterance.onstart=pulse;utterance.onboundary=pulse;
       utterance.onend=finish;utterance.onerror=finish;
@@ -238,9 +239,9 @@ const voiceIO = (() => {
     let quiet = 0;
     node.onaudioprocess = ({ inputBuffer }) => {
       const part = Float32Array.from(inputBuffer.getChannelData(0));
-      const loud = Math.sqrt(part.reduce((sum, s) => sum + s * s, 0) / part.length) > 0.012;
+      const loud = Math.sqrt(part.reduce((sum, s) => sum + s * s, 0) / part.length) > 0.008;
       if (!clip) {
-        before = [...before.slice(-3), part];
+        before = [...before.slice(-6), part];
         if (!loud) return;
         clip = [...before];
         quiet = 0;

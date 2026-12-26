@@ -77,7 +77,13 @@ function heardWake(text, petName) {
   const greetings = ['hey', 'hay', 'hi', 'hei', 'heyy'];
   if (name === 'po') {
     const direct = ['po', 'poe', 'poh', 'pô', 'poo', 'pou', 'ប៉ូ', 'ពូ'];
-    const afterGreeting = [...direct, 'ho', 'bo', 'paul', 'pole', 'polo', 'pao'];
+    const afterGreeting = [...direct, 'ho', 'bo', 'paul', 'pole', 'polo', 'pao','pooh','pour','bow','pau'];
+    // These are accepted only as a short standalone call, not inside ordinary
+    // sentences (e.g. "Paul went home" must not wake Po).
+    const short=words.map(plain).filter(Boolean);
+    const callAliases=[...direct,'paul','pole','pao','pooh','pour','bow','pau','bo','polo'];
+    if(short.length>0&&short.every(w=>callAliases.includes(w)))return '';
+    if(short.length===1&&greetings.some(g=>afterGreeting.some(n=>short[0]===g+n)))return '';
     for (let i = 0; i < words.length; i++) {
       if (greetings.includes(plain(words[i])) && afterGreeting.includes(plain(words[i + 1]))) {
         return words.slice(i + 2).join(' ').replace(/^[\s,.!?-]+/, '');

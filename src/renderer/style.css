@@ -934,3 +934,16 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 #status.listening i:nth-child(2n){height:calc(4px + 14px * var(--level,0));}
 #mic.on{animation:none;box-shadow:0 0 0 calc(2px + var(--level,0) * 4px) rgb(255 143 166 / .30);transition:box-shadow 100ms ease;}
 @media(prefers-reduced-motion:reduce){#status.listening .voice-mic{transform:none;} }
+
+/* The leading microphone is the voice indicator for both input and output. */
+#status.speaking .voice-mic{
+ display:inline-grid;place-items:center;flex:none;width:25px;height:25px;
+ border-radius:50%;color:var(--ink);background:var(--accent-soft);
+ transform:translateY(calc(-2px * var(--speech-level,0))) scale(calc(1 + .24 * var(--speech-level,0)));
+ box-shadow:0 0 0 calc(1px + 4px * var(--speech-level,0)) color-mix(in srgb,var(--accent) 35%,transparent);
+ transition:transform 85ms ease,box-shadow 100ms ease;
+}
+#status.listening .voice-mic,#status.speaking .voice-mic{order:0;}
+#status.listening #status-text,#status.speaking #status-text{order:1;}
+#status.listening .bars,#status.speaking .bars{display:none;}
+@media(prefers-reduced-motion:reduce){#status.speaking .voice-mic{transform:none;}}
