@@ -625,7 +625,7 @@ async function loadModel(kind: string) {
     jump: jumps || still, sleep: clip(/sit\d?_idle$/i, /head_?low$/i, /sleep/i) || still,
     sad: clip(/(^|\|)sad$/i), happy: clip(/(^|\|)happy$/i), angry: clip(/(^|\|)angry$/i),
     curious: clip(/(^|\|)curious$/i), surprised: clip(/(^|\|)surprised$/i),
-    ...Object.fromEntries(['Sprint','Climb','WaterPlay','Sit','Eat','Talk','Laugh','Cry','TurnLeft','TurnRight','Love','Shy','Yawn','Stretch','Wave','Think','Spin','LieDown','WakeUp','SideSleep','SideLieDown','SideWakeUp','Dance','Sing'].map(name => [name.toLowerCase(), clip(new RegExp('^'+name+'$', 'i'))])),
+    ...Object.fromEntries(['Sprint','Climb','WaterPlay','Sit','Eat','Talk','Laugh','Cry','TurnLeft','TurnRight','Love','Shy','Yawn','Stretch','Wave','Think','Spin','LieDown','WakeUp','SideSleep','SideLieDown','SideWakeUp','Dance','Sing','Nod','ShakeHead','LookAround'].map(name => [name.toLowerCase(), clip(new RegExp('^'+name+'$', 'i'))])),
   })) if (found) clips[state] = mixer.clipAction(found);
   if (kind === 'panda' && clips.wakeup) {
     const wake = clips.wakeup.getClip();
@@ -1676,6 +1676,7 @@ function animate(now) {
       : has('thinking','worried') ? 'think' : has('sing') && panda ? 'sing' : has('talking','sing') ? 'talk'
       : has('sad','hungry','bored','sleepy') ? 'sad' : has('angry','roar') ? 'angry'
       : has('surprised','scared') ? 'surprised' : has('curious','confused','listening') ? 'curious'
+      : has('nodding') && panda ? 'nod' : has('shakinghead') && panda ? 'shakehead' : has('lookingaround') && panda ? 'lookaround'
       : has('dancing') && panda ? 'dance' : has('happy','excited','celebrating','dancing') ? 'happy' : 'idle';
     if (panda && asleep && model.sleepStage === 'awake') { model.sleepSide = false; model.sleepStage = 'lying'; }
     if (panda && !asleep && (model.sleepStage === 'asleep' || model.sleepStage === 'lying')) model.sleepStage = 'waking';
@@ -1721,7 +1722,7 @@ function animate(now) {
       // a fresh authored head quaternion each frame, so this additive lift never accumulates.
       // Sleeping, feeding and genuinely sad expressions retain their original pose.
       if (model.head && model.head.parent && model.headRoot) {
-        const targetLift = state==='sit' ? -21 : ['idle','talk','curious','happy','laugh','love'].includes(state) ? -12 : 0;
+        const targetLift = state==='sit' ? -21 : ['idle','talk','curious','happy','laugh','love','nod','shakehead','lookaround'].includes(state) ? -12 : 0;
         model.headLift = ease(model.headLift ?? 0, targetLift, 8, dt);
         if (Math.abs(model.headLift) > .01) {
           const right = new THREE.Vector3(1,0,0).applyQuaternion(model.headRoot.getWorldQuaternion(new THREE.Quaternion()));

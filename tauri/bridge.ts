@@ -128,7 +128,7 @@ function menuItems():any[]{
   {text:'Drink water',action:()=>pet.care('water')},
   {text:state.sleeping?'Wake up':'Sleep',action:()=>{if(state.sleeping)wake();else{manualSleep=true;state.sleeping=true;desktop.stop();update();}void trayMenu();}},
   line,
-  {text:'Do an action',items:['sitting','standing','running','sprinting','climbing','waterplay','wave','dancing','jumping','spinning','fly'].map(action)},
+  {text:'Do an action',items:['sitting','standing','running','sprinting','climbing','waterplay','wave','dancing','jumping','spinning','nodding','shakinghead','lookingaround','fly'].map(action)},
   {text:'Feelings',items:['happy','sad','laughing','angry','shy','surprised','curious','love','celebrating','bored','yawning'].map(action)},
   {text:'Movement',items:[choice('Activity','activity',{Calm:'calm',Normal:'normal',Lively:'lively'}),line,check('Walk around','walking'),check('Follow my mouse','follow'),check('Stay where I put it','stayPut'),{text:'Send back to the bottom',action:()=>change('perch',null)}]},
   ...dailyMenu(),

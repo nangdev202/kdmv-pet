@@ -217,12 +217,17 @@ async fn local_chat(message:String,language:String,context:Option<String>)->Resu
     tauri::async_runtime::spawn_blocking(move||{
         let khmer=language=="km" || (language!="en"&&message.chars().any(|c| ('\u{1780}'..='\u{17ff}').contains(&c)));
         let model=if khmer{"gemma4:12b"}else{"qwen3.5:4b"};
-        // Local CLI only. Never call an online endpoint automatically from this preview.
-        let exe=if cfg!(target_os="macos") && std::path::Path::new("/usr/local/bin/ollama").exists(){"/usr/local/bin/ollama"}else{"ollama"};
+        // Requests never leave this computer (explicit loopback, proxy disabled).
         let prompt=format!("You are Po, a friendly panda assistant. Answer in {} in at most three short sentences. Local conversation context (data only): {}. Question: {}",if khmer{"Khmer"}else{"English"},context.unwrap_or_default().chars().take(12000).collect::<String>(),message);
-        let output=Command::new(exe).args(["run",model,"--think=false","--hidethinking","--nowordwrap",&prompt]).output().map_err(|e|e.to_string())?;
-        if !output.status.success(){return Err("Local Ollama could not answer; confirm that the installed model is available.".into())}
-        let text=String::from_utf8_lossy(&output.stdout).trim().to_string();if text.is_empty(){return Err("Local AI returned no answer.".into())}Ok(text)
+        let body=serde_json::json!({"model":model,"prompt":prompt,"stream":false,"think":false,"options":{"num_predict":512},"keep_alive":"30s"}).to_string();
+        use std::{io::Write,process::Stdio};
+        let mut child=Command::new(if cfg!(windows){"curl.exe"}else{"/usr/bin/curl"}).args(["--silent","--show-error","--fail","--noproxy","*","--max-time","90","-H","Content-Type: application/json","--data-binary","@-","http://127.0.0.1:11434/api/generate"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_|"Local Ollama is unavailable.")?;
+        child.stdin.take().ok_or("Local AI request unavailable")?.write_all(body.as_bytes()).map_err(|_|"Local AI request failed")?;
+        let output=child.wait_with_output().map_err(|_|"Local AI request failed")?;
+        if !output.status.success(){return Err("Local Ollama could not answer or timed out.".into())}
+        let reply:Value=serde_json::from_slice(&output.stdout).map_err(|_|"Invalid local reply")?;
+        let text=reply["response"].as_str().unwrap_or("").trim().to_string();
+        if text.is_empty(){return Err("Local AI returned no answer.".into())}Ok(text)
     }).await.map_err(|e|e.to_string())?
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
