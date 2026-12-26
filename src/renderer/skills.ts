@@ -4,6 +4,7 @@
   // name: [menu label, how long in ms]
   const SKILLS = {
     nodding: ['🙂 ងក់ក្បាល', 3200], shakinghead: ['🙃 ងាកក្បាលបដិសេធ', 3200], lookingaround: ['👀 មើលជុំវិញ', 3200],
+    playfeet: ['🐾 អង្គុយលេងជើងខ្លួនឯង', 9000], scratchbelly: ['🐼 អេះពោះលេង', 8500],
     sitting: ['🧘 Sit', 10000], standing: ['🧍 Stand', 10000], wave: ['👋 Wave', 3000], running: ['🏃 Run', 0], sprinting: ['💨 Sprint', 0], climbing: ['🪵 Climb stump', 9600], waterplay: ['💦 Play in water', 10700], fly: ['🕊️ Fly', 5000], swim: ['🏊 Swim', 5000], hop: ['🐾 Hop along', 4000],
     roll: ['🔄 Roll over', 2400], flip: ['🤸 Backflip', 1600], sing: ['🎤 Sing', 8000], roar: ['📢 Roar', 2500],
     dig: ['⛏️ Dig', 4000], hide: ['🫣 Hide', 3500], magic: ['✨ Magic', 4500], fire: ['🔥 Breathe fire', 3500],
@@ -23,7 +24,7 @@
     bear: 'roar roll dancing splash dig running ball sing',
     fox: 'running hide dig flip jumping roll butterfly dancing',
     dragon: 'fly fire roar magic spinning flip running dancing',
-    panda: 'sitting standing running sprinting climbing waterplay wave dancing sing jumping spinning nodding shakinghead lookingaround',
+    panda: 'sitting playfeet scratchbelly standing running sprinting climbing waterplay wave dancing sing jumping spinning nodding shakinghead lookingaround',
     frog: 'hop swim splash jumping sing flip hide dancing',
     penguin: 'swim splash roll dancing sing spinning jumping hop',
     chick: 'fly hop sing dig dancing running jumping butterfly',
@@ -99,6 +100,25 @@
     sneeze: ['🤧 Sneeze', 2200, 'Ah-choo! 🤧', 'ហាត់ឈីវ! 🤧'],
   };
 
-  if (typeof module !== 'undefined') module.exports = { SKILLS, PET_SKILLS, FEELINGS };
-  else Object.assign(window, { SKILLS, PET_SKILLS, FEELINGS });
+  // Manual gestures last long enough to be understood. Preserve full authored
+  // climbing/water sequences and the user's existing continuous roaming gait.
+  const FEED_CYCLES=2;
+  const FEED_CYCLE_MS=6300;
+  const actionDuration=(name:string):number=>{
+    // Two full pick-up/chewing cycles, with a short settling margin.
+    if(name==='feed')return FEED_CYCLES*FEED_CYCLE_MS+200;
+    if(name==='play'||name==='water')return 6000;
+    const original=SKILLS[name]?.[1]||FEELINGS[name]?.[1]||6000;
+    return Math.max(5500,original);
+  };
+  // The first two clicks open Po. Any next click closes, and the remainder
+  // of that same multi-click sequence must not reopen the panel.
+  const petPanelClick=(open:boolean,detail:number,blocked:boolean)=>{
+    if(open)return {action:'close',blocked:true};
+    if(detail===1)return {action:'none',blocked:false};
+    if(detail===2&&!blocked)return {action:'open',blocked:false};
+    return {action:'none',blocked};
+  };
+  if (typeof module !== 'undefined') module.exports = { SKILLS, PET_SKILLS, FEELINGS, actionDuration, FEED_CYCLES, FEED_CYCLE_MS, petPanelClick };
+  else Object.assign(window, { SKILLS, PET_SKILLS, FEELINGS, actionDuration, FEED_CYCLES, FEED_CYCLE_MS, petPanelClick });
 })();

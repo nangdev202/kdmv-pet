@@ -1,0 +1,1 @@
+{"$schema":"../gen/schemas/desktop-schema.json","identifier":"weather","description":"Read the Po wind update event only","windows":["weather"],"permissions":["core:event:allow-listen","core:event:allow-unlisten"]}

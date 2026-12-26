@@ -9,7 +9,7 @@ interface PetBridge {
   on(channel: string, handler: (payload: any) => void): void;
   ready(): void;
   copy(text: string): void;
-  menu(): void;
+  menu(position?: {x:number;y:number;floor:number;right:number}): void;
   customize(key: string, value: unknown): void;
   battery(value: { level: number; charging: boolean }): void;
   care(action: string): void;
@@ -48,6 +48,8 @@ interface Window {
   musicMoodProbe: (analyser: AnalyserNode,title?:string)=>()=>{mood:string;rms:number};
   musicMoodTitle: (title:string)=>string;
   pet: PetBridge;
+  poSpeechMouth?:number;
+  poLipSync:any;
   petMouth: number; // how open the music makes the mouth, 0 to 1
   petLook: { x: number; y: number };
   pet3dReady: boolean;

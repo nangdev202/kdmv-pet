@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="km">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src blob:; img-src 'self' blob: data:; connect-src 'self' blob: data:">
@@ -24,151 +24,192 @@
         <label>ថាមពល<meter id="energy" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
         <label>សប្បាយ<meter id="happiness" min="0" max="100" low="25" high="50" optimum="100"></meter></label>
       </div>
-      <div id="usage">កំពុងវាស់…</div>
-      <div id="info"></div>
+      <div id="metricline"><div id="usage">កំពុងវាស់…</div><div id="info"></div></div>
       <form id="form">
         <input id="input" autocomplete="off" placeholder="សួរប៉ូបានគ្រប់យ៉ាង…">
-        <button type="button" id="options" title="ការកំណត់" aria-label="ការកំណត់"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        <div id="chat-controls">
+        <button type="button" id="reminder-shortcut" data-reminders title="កំណត់ម៉ោងរំលឹក" aria-label="កំណត់ម៉ោងរំលឹក"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2M5 3l-2 2M19 3l2 2"/></svg></button>
+        <div id="toolbar-presets" aria-label="រំលឹកក្នុងប៉ុន្មាននាទី">
+          <button type="button" data-quick-timer="3" title="រំលឹកក្នុង ៣ នាទី" aria-label="រំលឹកក្នុង ៣ នាទី">៣នាទី</button>
+          <button type="button" data-quick-timer="5" title="រំលឹកក្នុង ៥ នាទី" aria-label="រំលឹកក្នុង ៥ នាទី">៥នាទី</button>
+          <button type="button" data-quick-timer="15" title="រំលឹកក្នុង ១៥ នាទី" aria-label="រំលឹកក្នុង ១៥ នាទី">១៥នាទី</button>
+          <button type="button" data-quick-timer="20" title="រំលឹកក្នុង ២០ នាទី" aria-label="រំលឹកក្នុង ២០ នាទី">២០នាទី</button>
+        </div>
+        <span id="toolbar-timer" role="status" aria-label="ពេលរំលឹកនៅសល់" hidden></span>
         <button type="button" id="type" title="វាយសារ" aria-label="វាយសារ"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M17.5 10h.01M8 14h8"/></svg></button>
         <button type="button" id="mic" title="និយាយ" aria-label="និយាយ"><svg class="mic-icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><svg class="stop-icon" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.5"/></svg></button>
         <button type="submit" title="ផ្ញើ" aria-label="ផ្ញើ"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
       </form>
+      <div id="actions">
+        <button type="button" id="feed-shortcut" data-care="feed" title="ឱ្យឫស្សី" aria-label="ឱ្យឫស្សី">🎋</button>
+        <button type="button" data-care="play" title="លេង">⚽</button>
+        <button type="button" data-care="water" title="ផឹកទឹក">💧</button>
+        <button type="button" id="sleep-shortcut" data-care="sleep-toggle" title="ដេក" aria-label="ដេក">🌙</button>
+        <button type="button" id="options" title="ការកំណត់" aria-label="ការកំណត់"><svg viewBox="0 0 24 24"><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.7"/></svg></button>
+        <button type="button" id="close" title="លាក់ផ្ទាំង" aria-label="លាក់ផ្ទាំង"><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+      </div>
+      <form id="reminderform" hidden>
+        <div class="head"><strong>⏰ ការរំលឹក</strong><button type="button" id="reminderdone">រួចរាល់</button></div>
+        <input id="rtitle" maxlength="100" autocomplete="off" placeholder="ឈ្មោះការរំលឹក" aria-label="ឈ្មោះការរំលឹក">
       <div id="timers">
         <span>រំលឹកក្នុង</span>
-        <button type="button" data-reminders title="ការរំលឹក">⏰</button>
-        <button type="button" data-minutes="3">៣ន</button>
-        <button type="button" data-minutes="5">៥ន</button>
-        <button type="button" data-minutes="10">១០ន</button>
-        <button type="button" data-minutes="30">៣០ន</button>
+        <button type="button" data-minutes="3">៣នាទី</button>
+        <button type="button" data-minutes="5">៥នាទី</button>
+        <button type="button" data-minutes="15">១៥នាទី</button>
+        <button type="button" data-minutes="20">២០នាទី</button>
       </div>
-      <div id="clip">
+
+        <section id="reminder-clock" aria-label="ម៉ោង និងការរំលឹកបន្ទាប់">
+          <div class="clock-top"><div><small>ម៉ោងបច្ចុប្បន្ន</small><strong id="rclock">--:--</strong></div><span id="rdate-label"></span></div>
+          <div class="next-clock"><small>ការរំលឹកបន្ទាប់</small><b id="rnext">មិនទាន់មាន</b><span id="rremaining"></span></div>
+        </section>
+        <div class="routine-heading"><strong>កាលវិភាគប្រចាំថ្ងៃ</strong><button type="button" id="routine-settings">⚙ កែម៉ោង</button></div>
+        <div id="routine-rows" aria-label="កាលវិភាគប្រចាំថ្ងៃ"></div>
+        <div id="health-progress" class="next-clock" aria-label="សុខភាពប្រចាំថ្ងៃ"><b id="health-water">💧 ផឹកទឹក ០/៨ ដង</b><small id="health-meals">អាហារ៖ ព្រឹក · ថ្ងៃ · ល្ងាច</small></div>
+        <div class="routine-heading"><strong>ការរំលឹកផ្ទាល់ខ្លួន</strong><button type="button" id="routine-preview">🔔 សាកសំឡេង</button></div>
+        <div class="quick">
+          <button type="button" data-in="10">+១០ នាទី</button>
+          <button type="button" data-in="30">+៣០ នាទី</button>
+          <button type="button" data-in="60">+១ ម៉ោង</button>
+          <button type="button" data-in="tomorrow">ស្អែក ៩ ព្រឹក</button>
+        </div>
+        <div class="when"><input id="rtime" type="time" required aria-label="Time"><input id="rdate" type="date" aria-label="Date"></div>
+        <label>ធ្វើម្តងទៀត
+          <select id="rrepeat"><option value="once">ម្តង</option><option value="daily">រៀងរាល់ថ្ងៃ</option><option value="weekdays">ចន្ទ ដល់ សុក្រ</option><option value="weekly">រៀងរាល់សប្ដាហ៍</option><option value="monthly">រៀងរាល់ខែ</option></select>
+        </label>
+        <label>រំលឹកជាមុន
+          <select id="rearly"><option value="percent">នៅសល់ ២០%</option><option value="0">ទេ</option><option value="5">មុន ៥ នាទី</option><option value="10">មុន ១០ នាទី</option><option value="20">មុន ២០ នាទី</option><option value="30">មុន ៣០ នាទី</option><option value="60">មុន ១ ម៉ោង</option></select>
+        </label>
+        <button type="submit" id="rsave">បន្ថែមការរំលឹក</button>
+        <p id="rnote" role="status"></p>
+        <p id="reminder-empty" hidden>មិនទាន់មានការរំលឹក។ បន្ថែមខាងលើ ឬកំណត់ការរំលឹកប្រចាំថ្ងៃ។</p><ul id="rlist"></ul>
+      </form>
+      <form id="dayform" hidden>
+        <div class="head"><strong>📝 ការងារប្រចាំថ្ងៃ</strong><button type="button" id="daydone">រួចរាល់</button></div>
+        <h4>ការងារត្រូវធ្វើ</h4>
+        <div class="row"><input id="todotext" maxlength="120" autocomplete="off" placeholder="ការងារថ្មី" aria-label="ការងារថ្មី"><button type="submit">បន្ថែម</button></div>
+        <ul id="todolist"></ul>
+        <h4>រាប់ថយក្រោយ</h4>
+        <div class="row"><input id="ctitle" maxlength="60" autocomplete="off" placeholder="Event" aria-label="ឈ្មោះព្រឹត្តិការណ៍"><input id="cdate" type="date" aria-label="កាលបរិច្ឆេទព្រឹត្តិការណ៍"><button type="button" id="cadd">បន្ថែម</button></div>
+        <ul id="clist"></ul>
+      </form>
+      <form id="settingsform" hidden>
+        <div class="head"><strong>ការកំណត់ប៉ូ</strong><button type="button" id="settingsdone">រួចរាល់</button></div>
+        <input id="settings-search" type="search" placeholder="ស្វែងរកការកំណត់" aria-label="ស្វែងរកការកំណត់">
+        <div id="settings-tabs" aria-label="ប្រភេទការកំណត់"></div>
+        <label>ភាសាដែលប៉ូឆ្លើយ
+          <select data-setting="replyIn"><option value="km">ភាសាខ្មែរ</option><option value="en">ភាសាអង់គ្លេស</option><option value="auto">ដូចភាសាអ្នកប្រើ</option></select>
+        </label>
+        <label>ភាសាដែលខ្ញុំនិយាយ
+          <select data-setting="language"><option value="km-KH">ភាសាខ្មែរ</option><option value="en-US">ភាសាអង់គ្លេស</option><option value="">ស្គាល់ភាសាដោយស្វ័យប្រវត្តិ</option></select>
+        </label>
+        <label>ប្រព័ន្ធសំឡេង
+          <select data-setting="engine"><option value="standard">សំឡេងក្នុងម៉ាស៊ីន (ឥតគិតថ្លៃ)</option><option value="gemini">សំឡេង Gemini (ត្រូវការសោ API)</option></select>
+        </label>
+        <label>ល្បឿននិយាយ
+          <select data-setting="voiceRate"><option value="0.85">យឺត</option><option value="1">ធម្មតា</option><option value="1.2">លឿន</option></select>
+        </label>
+        <label>Effect
+          <select data-setting="effect"><option value="none">None</option><option value="sparkles">Sparkles</option><option value="hearts">Hearts</option><option value="notes">Music notes</option><option value="bubbles">Bubbles</option><option value="fire">Fire</option><option value="stars">Orbiting stars</option><option value="electric">Electric</option><option value="rainbow">Rainbow ring</option></select>
+        </label>
+        <label>លក្ខណៈសំឡេង
+          <select data-setting="voiceStyle"><option value="normal">ធម្មតា</option><option value="cute">គួរឱ្យស្រឡាញ់</option><option value="chipmunk">ខ្ពស់</option><option value="deep">ទាប</option></select>
+        </label>
+        <label>សំឡេងអង់គ្លេស
+          <select data-setting="englishVoice" id="voices"><option value="">លំនាំដើម</option></select>
+        </label>
+        <button type="button" data-reminders>⏰ ការរំលឹក…</button>
+        <button type="button" id="openday">📝 To-dos and countdowns…</button>
+        <button type="button" id="calendar-sync">📅 Connect / sync Mac Calendar</button>
+        <button type="button" id="calendar-disconnect">Disconnect Calendar and clear local events</button>
+        <button type="button" id="testvoice">🔊 សាកសំឡេង</button>
+        <label class="check"><input type="checkbox" data-setting="cacheVoice">រក្សាទុកសំឡេងដដែលៗក្នុងម៉ាស៊ីន (អតិបរមា ១២ មេកាបៃ)</label>
+        <button type="button" id="voice-cache-open">បើកថតសំឡេងដែលបានរក្សាទុក</button>
+        <button type="button" id="voice-cache-clear">សម្អាតសំឡេងដែលបានបង្កើត</button>
+        <div id="ambient-controls" class="ambient-controls"><strong>រាំតាមសំឡេង</strong><button id="ambient-mic" type="button">🎙 មីក្រូហ្វូន៖ បិទ</button><button id="ambient-mac" type="button">♫ សំឡេងម៉ាស៊ីន៖ បិទ</button><button id="ambient-both" type="button">បើកប្រភពទាំងពីរ</button><small>ចង្វាក់សំឡេងក្នុងម៉ាស៊ីនប៉ុណ្ណោះ។ មិនរក្សាទុក ឬបញ្ជូនសំឡេងទេ។</small><small id="ambient-status" role="status"></small></div>
+        <label>ប្រតិកម្មតាមតន្ត្រី<select data-setting="musicMoodMode"><option value="auto">អារម្មណ៍ស្វ័យប្រវត្តិ</option><option value="energetic">រាំ</option><option value="sad">សោកសៅ / យំ</option><option value="calm">អង្គុយស្ងប់</option></select></label>
+        <label>ចាក់ចម្រៀងខ្ញុំ
+          <select data-setting="musicEvery"><option value="0">បិទ</option><option value="5">រៀងរាល់ ៥ នាទី</option><option value="10">រៀងរាល់ ១០ នាទី</option><option value="30">រៀងរាល់ ៣០ នាទី</option></select>
+        </label>
+        <label>ច្រៀងដោយខ្លួនឯង
+          <select data-setting="singEvery"><option value="0">បិទ</option><option value="5">រៀងរាល់ ៥ នាទី</option><option value="10">រៀងរាល់ ១០ នាទី</option><option value="30">រៀងរាល់ ៣០ នាទី</option></select>
+        </label>
+        <label>ធ្វើសកម្មភាពដោយខ្លួនឯង
+          <select data-setting="skillEvery"><option value="0">បិទ</option><option value="1">រៀងរាល់មួយនាទី</option><option value="5">រៀងរាល់ ៥ នាទី</option><option value="10">រៀងរាល់ ១០ នាទី</option></select>
+        </label>
+        <label class="check"><input type="checkbox" data-setting="useModels">ប្រើតួអង្គបីវិមាត្រ</label>
+        <label class="check"><input type="checkbox" data-setting="speakReplies">អានចម្លើយជាសំឡេង</label>
+        <label class="check"><input type="checkbox" data-setting="wakeWord">ស្តាប់ពេលហៅឈ្មោះ «ប៉ូ» (មីក្រូហ្វូនបើកជាប់)</label>
+        <label>ភាសារំលឹក<select data-setting="reminderLanguage"><option value="km">ភាសាខ្មែរ</option><option value="en">ភាសាអង់គ្លេស</option><option value="both">ខ្មែរ និងអង់គ្លេស</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="speakReminders">និយាយសាររំលឹកជាសំឡេង</label>
+        <label class="check"><input type="checkbox" data-setting="speakActions">និយាយជាសំឡេងពេលធ្វើសកម្មភាព និងបង្ហាញអារម្មណ៍</label>
+        <label>រំលឹកសម្រាក<select data-setting="breakMinutes"><option value="0">បិទ</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="25">25 min</option><option value="50">50 min</option><option value="90">90 min</option><option value="120">២ ម៉ោង</option></select></label>
+        <label>រំលឹកផឹកទឹក<select data-setting="waterMinutes"><option value="0">បិទ</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">១ ម៉ោង (៧ព្រឹក–៧ល្ងាច)</option><option value="120">120 min</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="eyes">រំលឹកសម្រាកភ្នែក</label>
+        <label>ចន្លោះពេលសម្រាកភ្នែក<select data-setting="eyeInterval"><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option></select></label>
+        <label>Mac status report<select data-setting="statusMinutes"><option value="0">បិទ</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="batteryReminders">រំលឹកឱ្យសាកថ្មពេលនៅសល់ ២៥%</label>
+        <button type="button" id="battery-test">🔋 សាកសំឡេងរំលឹកថ្ម</button>
+        <label class="check"><input type="checkbox" data-setting="temperatureReminders">រំលឹកកម្ដៅលើស ៥០°C</label>
+        <label class="check"><input type="checkbox" data-setting="systemReminders">រំលឹកពេលស៊ីភីយូ ឬរ៉េមប្រើខ្ពស់យូរ</label>
+        <label class="check"><input type="checkbox" data-setting="brightnessReminders">រំលឹកពន្លឺអេក្រង់ខ្ពស់ពេលប្រើថ្ម</label>
+        <label class="check"><input type="checkbox" data-setting="dayNap">អង្គុយគេងខ្លីៗពេលថ្ងៃដោយស្វ័យប្រវត្តិ</label>
+        <label class="check"><input type="checkbox" data-setting="nightSleep">ឱ្យប៉ូគេងពេលយប់</label>
+        <label class="check"><input type="checkbox" data-setting="bedtimeReminders">រំលឹកម៉ោងចូលគេង</label>
+        <label class="check"><input type="checkbox" data-setting="wakeReminders">រំលឹកម៉ោងក្រោកពីគេង</label>
+        <label>Sleep from / ចូលគេងម៉ោង<select data-setting="sleepStart"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
+        <label>Wake at / ភ្ញាក់ម៉ោង<select data-setting="sleepEnd"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="exerciseReminders">រំលឹកហាត់ប្រាណប្រចាំថ្ងៃ</label>
+        <label>ម៉ោងហាត់ប្រាណ<select data-setting="exerciseHour"><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option></select></label>
+        <button type="button" id="testreminder">🔔 សាកសំឡេងរំលឹក</button>
+        <label class="check"><input type="checkbox" data-setting="mealReminders">រំលឹកអាហារព្រឹក ថ្ងៃ និងល្ងាច (១០ នាទីម្ដង)</label>
+        <label class="check"><input type="checkbox" data-setting="hourlyChime">ប្រាប់ម៉ោងរៀងរាល់មួយម៉ោង</label>
+        <label class="check"><input type="checkbox" data-setting="singVoice">ច្រៀងជាសំឡេង</label>
+        <label class="check"><input type="checkbox" data-setting="stayPut">នៅកន្លែងដែលអ្នកដាក់</label>
+        <label class="check"><input type="checkbox" data-setting="autoScan">Watch heavy apps and free AI memory</label>
+        <label>ពណ៌ផ្ទាំងម៉ឺនុយ <select data-setting="uiTheme"><option value="auto">ស្វ័យប្រវត្តិ</option><option value="light">ភ្លឺ</option><option value="dark">ងងឹត</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="fullChat">បង្ហាញម៉ឺនុយជជែកពេញ</label>
+        <label>ទំហំប៉ូ <select data-setting="size"><option value="0.8">តូច</option><option value="1">ធម្មតា</option><option value="1.25">ធំ</option></select></label>
+        <label>ចលនា <select data-setting="activity"><option value="calm">ស្ងប់</option><option value="normal">ធម្មតា</option><option value="lively">សកម្ម</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="walking">ដើរដោយខ្លួនឯង</label>
+        <label class="check"><input type="checkbox" data-setting="follow">ដើរតាមទស្សន៍ទ្រនិច</label>
+        <button type="button" id="settings-floor">↘ ត្រឡប់ទៅខាងក្រោម</button>
+        <label>ឈុតផ្ទៃក្រោយ <select data-setting="weather"><option value="snow">ព្រិល</option><option value="rain">ភ្លៀង</option><option value="petals">ផ្កា</option><option value="leaves">ស្លឹកឈើ</option><option value="fireworks">កាំជ្រួច</option><option value="season">តាមរដូវ</option><option value="off">បិទ</option></select></label>
+        <label>បរិមាណឈុតផ្ទៃក្រោយ <select data-setting="weatherAmount"><option value="0.5">ភ្លឺ</option><option value="1">ធម្មតា</option><option value="2">ច្រើន</option></select></label>
+        <label class="check"><input type="checkbox" data-setting="quiet">របៀបស្ងាត់</label>
+        <button type="button" id="settings-customize">🎨 តុបតែងប៉ូ</button>
+        <button type="button" id="settings-api">🔑 សោ API និង API កំណត់ផ្ទាល់</button>
+        <div id="advanced-tools">
+          <button type="button" id="game">✊ ប៉ាវស៊ីងស៊ុង</button>
+          <button type="button" id="task">📝 បញ្ជីការងារ</button>
+          <button type="button" id="file" disabled title="មុខងារនេះមិនទាន់ភ្ជាប់">📄 សង្ខេបឯកសារ (មិនទាន់គាំទ្រ)</button>
+          <button type="button" id="see" disabled title="មុខងារនេះមិនទាន់ភ្ជាប់">👁 មើលអេក្រង់ (មិនទាន់គាំទ្រ)</button>
+        </div>
+        <div id="legacy-shortcuts" hidden><button type="button" id="style">តុបតែង</button><button type="button" id="gear">សោ API</button>      <div id="clip">
         <span title="ប្រើអត្ថបទដែលបានចម្លង">ចម្លង</span>
         <button type="button" data-clip="khmer" title="បកប្រែជាខ្មែរ">&#8594;ខ្មែរ</button>
         <button type="button" data-clip="english" title="បកប្រែជាអង់គ្លេស">&#8594;អង់គ្លេស</button>
         <button type="button" data-clip="summary">សង្ខេប</button>
         <button type="button" data-clip="explain">ពន្យល់</button>
       </div>
-      <div id="actions">
-        <button type="button" data-care="feed" title="ឱ្យអាហារ">🍙</button>
-        <button type="button" data-care="play" title="លេង">⚽</button>
-        <button type="button" id="game" title="ប៉ាវស៊ីងស៊ុង">&#9994;</button>
-        <button type="button" id="task" title="បន្ថែមទៅបញ្ជីការងារ">&#128221;</button>
-        <button type="button" id="file" title="សង្ខេបឯកសារ">&#128196;</button>
-        <button type="button" id="see" title="មើលអេក្រង់">&#128064;</button>
-        <button type="button" id="style" title="តុបតែងប៉ូ">&#127912;</button>
-        <button type="button" id="gear" title="សោ API">&#9881;&#65039;</button>
-        <button type="button" id="close" title="បិទ">&#10005;</button>
-      </div>
-      <form id="reminderform" hidden>
-        <div class="head"><strong>⏰ Reminders</strong><button type="button" id="reminderdone">Done</button></div>
-        <input id="rtitle" maxlength="100" autocomplete="off" placeholder="Title, e.g. Call mum" aria-label="Title">
-        <div class="quick">
-          <button type="button" data-in="10">+10 min</button>
-          <button type="button" data-in="30">+30 min</button>
-          <button type="button" data-in="60">+1 hour</button>
-          <button type="button" data-in="tomorrow">Tmrw 9am</button>
-        </div>
-        <div class="when"><input id="rtime" type="time" required aria-label="Time"><input id="rdate" type="date" aria-label="Date"></div>
-        <label>Repeat
-          <select id="rrepeat"><option value="once">Once</option><option value="daily">Every day</option><option value="weekdays">Monday to Friday</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select>
-        </label>
-        <label>Warn me early
-          <select id="rearly"><option value="0">No</option><option value="5">5 minutes before</option><option value="10">10 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option></select>
-        </label>
-        <button type="submit" id="rsave">Add reminder</button>
-        <p id="rnote" role="status"></p>
-        <ul id="rlist"></ul>
-      </form>
-      <form id="dayform" hidden>
-        <div class="head"><strong>📝 My day</strong><button type="button" id="daydone">Done</button></div>
-        <h4>To do</h4>
-        <div class="row"><input id="todotext" maxlength="120" autocomplete="off" placeholder="New task" aria-label="New task"><button type="submit">Add</button></div>
-        <ul id="todolist"></ul>
-        <h4>Countdowns</h4>
-        <div class="row"><input id="ctitle" maxlength="60" autocomplete="off" placeholder="Event" aria-label="Event name"><input id="cdate" type="date" aria-label="Event date"><button type="button" id="cadd">Add</button></div>
-        <ul id="clist"></ul>
-      </form>
-      <form id="settingsform" hidden>
-        <div class="head"><strong>Po · Settings</strong><button type="button" id="settingsdone">Done</button></div>
-        <input id="settings-search" type="search" placeholder="Find a setting / ស្វែងរក" aria-label="Search settings">
-        <div id="settings-tabs" aria-label="Settings categories"></div>
-        <label>Pet replies in
-          <select data-setting="replyIn"><option value="km">ភាសាខ្មែរ (Khmer)</option><option value="en">English</option><option value="auto">Same as me</option></select>
-        </label>
-        <label>I speak
-          <select data-setting="language"><option value="km-KH">Khmer</option><option value="en-US">English</option><option value="">Auto-detect</option></select>
-        </label>
-        <label>Voice engine
-          <select data-setting="engine"><option value="standard">Local voice (free)</option><option value="gemini">Gemini TTS (API key required)</option></select>
-        </label>
-        <label>Voice speed
-          <select data-setting="voiceRate"><option value="0.85">Slow</option><option value="1">Normal</option><option value="1.2">Fast</option></select>
-        </label>
-        <label>Effect
-          <select data-setting="effect"><option value="none">None</option><option value="sparkles">Sparkles</option><option value="hearts">Hearts</option><option value="notes">Music notes</option><option value="bubbles">Bubbles</option><option value="fire">Fire</option><option value="stars">Orbiting stars</option><option value="electric">Electric</option><option value="rainbow">Rainbow ring</option></select>
-        </label>
-        <label>Voice style
-          <select data-setting="voiceStyle"><option value="normal">Normal</option><option value="cute">Cute</option><option value="chipmunk">Chipmunk</option><option value="deep">Deep</option></select>
-        </label>
-        <label>English voice
-          <select data-setting="englishVoice" id="voices"><option value="">Default</option></select>
-        </label>
-        <button type="button" data-reminders>⏰ Reminders…</button>
-        <button type="button" id="openday">📝 To-dos and countdowns…</button>
-        <button type="button" id="calendar-sync">📅 Connect / sync Mac Calendar</button>
-        <button type="button" id="calendar-disconnect">Disconnect Calendar and clear local events</button>
-        <button type="button" id="testvoice">🔊 Try the voice</button>
-        <label class="check"><input type="checkbox" data-setting="cacheVoice">Save repeated voice clips locally (12 MB max)</label>
-        <button type="button" id="voice-cache-open">Open voice cache folder</button>
-        <button type="button" id="voice-cache-clear">Clear generated voice cache</button>
-        <div id="ambient-controls" class="ambient-controls"><strong>Dance to audio</strong><button id="ambient-mic" type="button">🎙 Microphone: Off</button><button id="ambient-mac" type="button">♫ Mac audio: Off</button><button id="ambient-both" type="button">Enable both sources</button><small>On-device rhythm only. No recordings or uploads.</small><small id="ambient-status" role="status"></small></div>
-        <label>Music reaction<select data-setting="musicMoodMode"><option value="auto">Auto mood</option><option value="energetic">Dance</option><option value="sad">Sad / cry</option><option value="calm">Sit calmly</option></select></label>
-        <label>Play my songs
-          <select data-setting="musicEvery"><option value="0">Off</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="30">Every 30 minutes</option></select>
-        </label>
-        <label>Sing by itself
-          <select data-setting="singEvery"><option value="0">Off</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="30">Every 30 minutes</option></select>
-        </label>
-        <label>Use skills by itself
-          <select data-setting="skillEvery"><option value="0">Off</option><option value="1">Every minute</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option></select>
-        </label>
-        <label class="check"><input type="checkbox" data-setting="useModels">Use downloaded 3D models</label>
-        <label class="check"><input type="checkbox" data-setting="speakReplies">Read replies aloud</label>
-        <label class="check"><input type="checkbox" data-setting="wakeWord">Wake word: “Po” / “Hey Po” / “Hi Po” (microphone stays on)</label>
-        <label>Reminder language / ភាសារំលឹក<select data-setting="reminderLanguage"><option value="km">ភាសាខ្មែរ</option><option value="en">English</option><option value="both">Khmer + English</option></select></label>
-        <label class="check"><input type="checkbox" data-setting="speakReminders">Speak reminders aloud</label>
-        <label class="check"><input type="checkbox" data-setting="speakActions">Speak during actions and feelings</label>
-        <label>Take a break<select data-setting="breakMinutes"><option value="0">Off</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="25">25 min</option><option value="50">50 min</option><option value="90">90 min</option></select></label>
-        <label>Drink water<select data-setting="waterMinutes"><option value="0">Off</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">60 min</option><option value="120">120 min</option></select></label>
-        <label class="check"><input type="checkbox" data-setting="eyes">Eye rest reminders</label>
-        <label>Eye rest interval<select data-setting="eyeInterval"><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option></select></label>
-        <label>Mac status report<select data-setting="statusMinutes"><option value="0">Off</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
-        <label class="check"><input type="checkbox" data-setting="pcAlerts">Automatic battery and memory alerts</label>
-        <label class="check"><input type="checkbox" data-setting="brightnessAdvice">Automatic brightness suggestions</label>
-        <label class="check"><input type="checkbox" data-setting="autoSleep">Bedtime reminders and sleep when away</label>
-        <label class="check"><input type="checkbox" data-setting="nightSleep">Night sleep schedule / គេងពេលយប់</label>
-        <label>Sleep from / ចូលគេងម៉ោង<select data-setting="sleepStart"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
-        <label>Wake at / ភ្ញាក់ម៉ោង<select data-setting="sleepEnd"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
-        <label class="check"><input type="checkbox" data-setting="mealReminders">Breakfast, lunch and dinner reminders</label>
-        <label class="check"><input type="checkbox" data-setting="hourlyChime">Say the time every hour</label>
-        <label class="check"><input type="checkbox" data-setting="singVoice">Sing the words out loud</label>
-        <label class="check"><input type="checkbox" data-setting="stayPut">Stay where I drop it</label>
-        <label class="check"><input type="checkbox" data-setting="autoScan">Watch heavy apps and free AI memory</label>
-        <label class="check"><input type="checkbox" data-setting="fullChat">Show all chat options</label>
+</div>
+
+
       </form>
       <form id="lookform" hidden>
         <div class="head">
-          <strong>Customize</strong>
+          <strong>តុបតែង</strong>
           <button type="button" id="browse">70 styles</button>
           <button type="button" id="surprise" title="Surprise me" aria-label="Surprise me">&#127922;</button>
-          <button type="button" id="lookdone">Done</button>
+          <button type="button" id="lookdone">រួចរាល់</button>
         </div>
         <div id="gallery"></div>
         <input id="petname" autocomplete="off" maxlength="20" placeholder="Name your pet" aria-label="Pet name">
         <div class="kinds" id="pets"><strong>🐼 Po · Panda</strong></div>
         <div class="sizes" title="Body shape">
           <button type="button" data-look="build" data-value="slim">Slim</button>
-          <button type="button" data-look="build" data-value="normal">Normal</button>
+          <button type="button" data-look="build" data-value="normal">ធម្មតា</button>
           <button type="button" data-look="build" data-value="chubby">Chubby</button>
         </div>
         <div class="colours">
@@ -209,9 +250,9 @@
           </label>
         </div>
         <div class="sizes">
-          <button type="button" data-look="size" data-value="0.8">Small</button>
-          <button type="button" data-look="size" data-value="1">Normal</button>
-          <button type="button" data-look="size" data-value="1.25">Large</button>
+          <button type="button" data-look="size" data-value="0.8">តូច</button>
+          <button type="button" data-look="size" data-value="1">ធម្មតា</button>
+          <button type="button" data-look="size" data-value="1.25">ធំ</button>
         </div>
       </form>
       <form id="keyform" hidden>
@@ -220,16 +261,31 @@
           <option value="gemini">Gemini (AI brain / voice)</option>
           <option value="openai">ChatGPT / OpenAI (AI brain)</option>
           <option value="openrouter">OpenRouter (AI brain)</option>
+          <option value="custom-local">Custom API · Local</option>
+          <option value="custom-online">Custom API · Online</option>
         </select>
+        <section id="custom-fields" hidden>
+          <label>Base URL <input id="custom-base" type="url" placeholder="http://127.0.0.1:11434/v1"></label>
+          <label>Model Name <input id="custom-model" type="text" placeholder="gemma4:12b"></label>
+          <label class="check"><input id="custom-enable" type="checkbox">ប្រើ Custom API Local មុន Ollama</label>
+          <small id="custom-note"></small>
+        </section>
         <div>
           <input id="key" type="password" autocomplete="off" placeholder="Paste key here">
-          <button type="submit">Save</button>
+          <button type="submit">រក្សាទុក</button>
         </div>
+        <small id="key-status" role="status"></small>
+        <small>រក្សាទុកក្នុងប្រព័ន្ធសុវត្ថិភាពរបស់ម៉ាស៊ីន។ មិនបង្ហាញសោពេញទេ។</small>
         <button type="button" id="getkey">Get a key</button>
       </form>
     </div>
 
+    <section id="care-question" class="solid" aria-label="សំណួរថែទាំ" hidden>
+      <p id="care-question-text" role="status"></p>
+      <div class="care-choice"><button type="button" id="care-done">✓ រួចហើយ</button><button type="button" id="care-later">នៅ</button></div>
+    </section>
     <div id="creature" class="idle" data-load="pending">
+
     <canvas id="pet3d" width="220" height="180"></canvas>
     <svg id="pet2d" viewBox="0 0 200 180" width="180" height="162">
       <ellipse class="shadow" cx="100" cy="168" rx="52" ry="8"/>
@@ -279,6 +335,7 @@
   <!-- the weather window only -->
   <canvas id="scene"></canvas>
   <canvas id="sky"></canvas>
+  <script src="vendor/momentkh.js"></script><script src="vendor/khmer-calendar-years.js"></script><script src="khmer-calendar.js"></script>
   <script src="view.js"></script>
 </body>
 </html>

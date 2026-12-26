@@ -11,7 +11,7 @@ const isNight = (hour) => hour >= 23 || hour < 5;
 const scheduledNight = (hour:number,start:number,end:number) => start===end ? false : start<end ? hour>=start&&hour<end : hour>=start||hour<end;
 const dayRestSeconds = (random=Math.random()) => 5 + Math.max(0,Math.min(1,random))*10;
 const dayPart = (hour: number) => isNight(hour) ? 'tonight' : hour < 12 ? 'this morning' : hour < 18 ? 'this afternoon' : 'this evening';
-const waterQuestion = (hour: number, variant=0) => [`💧 Have you had some water ${dayPart(hour)}?`,`💧 Have you had a glass of water ${dayPart(hour)}?`,`💧 Remember to drink some water ${dayPart(hour)}.`][variant%3];
+const waterQuestion = (hour: number, variant=0) => [`💧 Have you had some water ${dayPart(hour)}?`,`💧 Have you had a glass of water ${dayPart(hour)}?`,`💧 Have you had some water ${dayPart(hour)}?`][variant%3];
 
 function createMonitor() {
   let last = null;
@@ -32,8 +32,11 @@ function createMonitor() {
   return function update(input, now = Date.now()) {
     const events = [];
     const { idleSeconds, hour, battery, memory, focus, settings } = input;
+    // Optional caller-owned daily progress survives app restarts.
+    const progress=input.careProgress;
+    if(progress){active=Number(progress.active)||0;sinceWater=Number(progress.sinceWater)||0;waterCount=Number(progress.waterCount)||0;Object.assign(mealSaid,progress.mealSaid||{});}
     // A long gap means the PC was suspended, which is not time spent working.
-    const minutes = last === null ? 0 : Math.min(1, (now - last) / 60000);
+    const minutes = last === null || now-last>60000 ? 0 : Math.max(0,(now-last)/60000);
     last = now;
     const say = (text, notify = false) => events.push({ type: 'say', text, notify });
 
@@ -54,9 +57,9 @@ function createMonitor() {
       sinceWater += minutes;
     }
     if (!focus) {
-      if (settings.breakMinutes && active >= settings.breakMinutes) {
+      if (settings.breakMinutes && active >= settings.breakMinutes-0.001) {
         active = 0;
-        say('🧘 You have been busy for a while. Stand up and stretch with me!', true);
+        say(settings.breakMinutes===120?'🚶 You have used the computer for two hours. Please stand up and walk outside to enjoy the scenery for five minutes before returning to work.':'🧘 You have been busy for a while. Stand up and stretch with me! Have you stretched yet?', true);
       }
       if (settings.waterMinutes && sinceWater >= settings.waterMinutes) {
         sinceWater = 0;
@@ -75,9 +78,10 @@ function createMonitor() {
     const today = new Date(now).toDateString();
     if (settings.mealReminders && meal && !focus && idleSeconds < 120 && mealSaid[meal] !== today) {
       mealSaid[meal] = today;
-      say(`🍚 It's ${meal} time. Please go and eat something!`, true);
+      say(`🍚 It's ${meal} time. Have you eaten yet?`, true);
     }
 
+    if(progress)Object.assign(progress,{active,sinceWater,waterCount,mealSaid:{...mealSaid}});
     if (!settings.pcAlerts) return events;
 
     if (battery) {
@@ -116,4 +120,19 @@ function createMonitor() {
   };
 }
 
-export { createMonitor, isNight, dayPart, waterQuestion, scheduledNight, dayRestSeconds };
+// Short seated daytime naps after real inactivity, controlled by the caller.
+function createDayNapCycle(random=Math.random) {
+  let until=0,next=0;
+  return {
+    check(now:number,idle:number,allowed:boolean):'start'|'end'|null {
+      if(until){if(!allowed||idle<10||now>=until){until=0;next=now+180000;return 'end';}return null;}
+      if(allowed&&idle>=300&&now>=next){until=now+dayRestSeconds(random())*1000;return 'start';}
+      return null;
+    },
+    cancel(now:number){until=0;next=now+180000;},
+  };
+}
+function sleepPoseForHour(hour:number,start=22,end=6):'normal'|'seated'{
+ return scheduledNight(hour,start,end)?'normal':'seated';
+}
+export { createDayNapCycle,sleepPoseForHour,createMonitor, isNight, dayPart, waterQuestion, scheduledNight, dayRestSeconds };

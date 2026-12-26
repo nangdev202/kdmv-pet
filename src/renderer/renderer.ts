@@ -33,10 +33,16 @@ let mood = 'idle';
 let sleeping = false;
 let petName = 'Po';
 const chatName = () => petName.toLowerCase() === 'po' ? 'ប៉ូ' : petName;
-const chatText = (text: string) => /[\u1780-\u17ff]/.test(text) ? text.replace(/\bPo\b/gi, 'ប៉ូ') : text;
+const chatText = (text: string) => /[\u1780-\u17ff]/.test(text) ? text.replace(/\bPo\b/gi,'ប៉ូ').replace(/\bCPU\b/gi,'ស៊ីភីយូ').replace(/\bRAM\b/gi,'រ៉េម').replace(/\bMac\b/g,'ម៉ាក់').replace(/\bAI Local\b/g,'បញ្ញាសិប្បនិម្មិតក្នុងម៉ាស៊ីន') : text;
 let reaction = null; // short-lived emotion that overrides the mood
 let reactionTimer;
+let manualActionTimer;
+let feedSpeechTimer:ReturnType<typeof setTimeout>|undefined;
+let manualReactionUntil=0;
+let attentionUntil=0;let attentionTimer:ReturnType<typeof setTimeout>;
 let bubbleTimer;
+let bubbleId = 0;
+const BUBBLE_GRACE_MS = 2000;
 let talkTimer;
 let thinking = false;
 let walking = false;
@@ -58,7 +64,10 @@ let landing = false;
 let answering = false;
 let listening = false;
 let speaking = false;
+let startupNoticeActive=Boolean((window as any).__TAURI__);
 let speechId = 0; // newer speech replaces older
+let turnId = 0; // Exit invalidates outstanding chat, recording and wake callbacks
+let wakeAfter = 0;
 
 // A small pill that says what is happening with your voice.
 let writing = false; // turning the recording into text
@@ -76,7 +85,7 @@ function showStatus() {
   // With the chat open, your turn is shown in the input's place, left of the buttons.
   const inRow = !panel.hidden && ['listening', 'writing', 'thinking'].includes(kind);
   if (inRow !== ($('status').parentElement === $('form'))) {
-    if (inRow) $('form').insertBefore($('status'), $('type'));
+    if (inRow) $('form').insertBefore($('status'), $('input'));
     else $('stack').insertBefore($('status'), panel);
   }
   input.hidden = inRow;
@@ -91,8 +100,9 @@ for (const name of Object.keys(SKILLS)) if (name !== 'running') FLAT[name] ??= '
 function render() {
   showStatus();
   let look = sleeping ? 'sleeping' : mood;
-  if (reaction) look = reaction;
-  if (thinking) look = 'thinking';
+  if (reaction && !sleeping) look = reaction;
+  if (thinking && !sleeping && Date.now()>=manualReactionUntil) look = 'thinking';
+  if (creature.dataset.manualAction && !sleeping) look=({feed:'eating',play:'happy',water:'love'} as Record<string,string>)[creature.dataset.manualAction]||creature.dataset.manualAction;
   if (press?.dragging) look = 'dragged';
   const classes = [threeD && window.pet3dReady ? look : FLAT[look] || look];
   if (preparingWalk && !press?.dragging) classes.push('standing');
@@ -102,10 +112,11 @@ function render() {
   if (running && !press?.dragging) classes.push('running');
   if (sprinting && !press?.dragging) classes.push('sprinting');
   if (landing) classes.push('landing');
+  if(!sleeping&&!press?.dragging&&(Date.now()<attentionUntil||!panel.hidden))classes.push('attentive');
   if (talkTimer || speaking) classes.push('talking');
   if (listening) classes.push('listening');
   // Dancing along to music; the mouth is moved by the sound.
-  if ((musicOn || ambientOn) && !sleeping && !press?.dragging && !speaking && !listening) {
+  if ((musicOn || ambientOn) && !sleeping && !press?.dragging && !speaking && !listening && Date.now()>=manualReactionUntil) {
     const mood=musicMoodMode==='auto'?(musicOn?playlistMood:ambientMood):musicMoodMode;
     if(mood==='energetic') classes.push('dancing','grooving','music-energy');
     else classes.push('sitting', mood==='sad'?'music-sad':'music-calm');
@@ -124,7 +135,7 @@ function react(emotion, ms = 3000) {
   reactionTimer = setTimeout(() => {
     reaction = null;
     render();
-  }, ms);
+  }, Math.max(ms,manualReactionUntil-Date.now()));
   render();
 }
 
@@ -137,19 +148,48 @@ function talk(ms) {
   render();
 }
 
-function say(text, ms = Math.min(30000, 4000 + text.length * 60)) {
+function hideBubbleAfterSpeech(id=bubbleId) {
+  clearTimeout(bubbleTimer);
+  bubbleTimer=setTimeout(()=>{if(id===bubbleId)bubble.hidden=true;},BUBBLE_GRACE_MS);
+}
+
+function say(text, _ms = BUBBLE_GRACE_MS) {
+  bubbleId++;
   clearTimeout(bubbleTimer);
   bubble.textContent = chatText(text);
   bubble.hidden = !text;
   bubble.scrollTop = bubble.scrollHeight;
-  if (ms) bubbleTimer = setTimeout(() => { bubble.hidden = true; }, ms);
+  // Unspoken notices expire immediately after the grace period. Speaking holds
+  // its message visible and restarts this timer once playback finishes.
+  if(text)hideBubbleAfterSpeech();
+}
+
+function dismissTurn() {
+  if(startupNoticeActive&&!listening&&!answering&&!writing)return;
+  turnId++;
+  wakeAfter = Date.now() + 1500;
+  pendingWake = null;
+  voiceIO.cancelRecording();
+  voiceIO.stopWake();
+  clearTimeout(bubbleTimer);
+  clearTimeout(noticedTimer);
+  answering = thinking = writing = listening = false;
+  youSaid = noticed = '';
+  $('mic').classList.remove('on');
+  hush();
+  bubble.hidden = true;
+  bubble.textContent = '';
+  music.resume();
+  render();
+  setTimeout(updateWake, 1500);
 }
 
 function setChat(open) {
   if (!open) {
-    voiceIO.stopRecording();
-    hush();
+    dismissTurn();
     showLook(false);
+    $('keyform').hidden = true;
+    panel.classList.remove('keys');
   }
   if (panel.hidden === open) sfx.play(open ? 'open' : 'close');
   panel.hidden = !open;
@@ -164,8 +204,9 @@ function setChat(open) {
   if (open) input.focus();
 }
 
-function hush() {
+function hush(keepMovementPaused=false) {
   speechId++;
+  if(!keepMovementPaused)(window.pet as any).speechState?.(false);
   music.volume(1);
   speaking = false;
   voicing = false;
@@ -175,9 +216,13 @@ function hush() {
 
 let voicing = false; // a voice is being made
 async function speak(text, trying = false, localOnly = false) {
-  hush();
+  hush(true);
+  (window.pet as any).speechState?.(true);
   const id = speechId;
+  const messageId=bubbleId;
+  if(!bubble.hidden)clearTimeout(bubbleTimer);
   voicing = true;
+  voiceIO.stopWake();
   music.volume(0.2);
   try {
     const result = await window.pet.speak(text, trying, localOnly);
@@ -195,7 +240,7 @@ async function speak(text, trying = false, localOnly = false) {
   } catch (error) {
     if (id === speechId) { console.warn(error); say(text + '\n\nសំឡេងមិនអាចចាក់បាន។ សូមពិនិត្យការកំណត់សំឡេង។'); }
   } finally {
-    if (id === speechId) { voicing = false; speaking = false; music.volume(1); render(); }
+    if (id === speechId) { voicing = false; speaking = false; (window.pet as any).speechState?.(false); music.volume(1); if(messageId===bubbleId && !bubble.hidden)hideBubbleAfterSpeech(messageId); render(); if(!checkingWake)updateWake(); }
   }
 }
 
@@ -204,6 +249,8 @@ function showKeyForm() {
   $('keyform').hidden = false;
   panel.classList.add('keys');
   $('key').focus();
+  void updateKeyStatus();
+  void showCustomFields();
 }
 
 function showLook(open) {
@@ -331,6 +378,7 @@ const send = (message) => message && ask(() => window.pet.chat(message));
 
 async function ask(request) {
   if (answering) return;
+  const id = ++turnId;
   hush();
   answering = true;
   thinking = true;
@@ -343,23 +391,28 @@ async function ask(request) {
     console.warn(error);
     reply = { text: 'សុំទោស ខ្ញុំមិនអាចឆ្លើយបាននៅពេលនេះទេ។ សូមសួរម្តងទៀត។', emotion: 'curious' };
   } finally {
-    answering = false;
-    thinking = false;
-    render();
+    if (id === turnId) {
+      answering = false;
+      thinking = false;
+      render();
+    }
   }
+  if (id !== turnId) return;
   if (!reply) return say('សូមសួរម្តងទៀត។');
+  if(reply.deferSpeech){bubble.hidden=true;youSaid='';music.resume();updateWake();return;}
   say([reply.text || 'រួចរាល់!', reply.note].filter(Boolean).join('\n\n'));
   if (reply.text) {
     bubble.appendChild(document.createElement('br'));
     alertButton('📋 ចម្លង', () => window.pet.copy(chatText(reply.text)));
   }
-  react(reply.emotion || 'happy', 5000);
+  if(!reply.action)react(reply.emotion || 'happy', 5000);
   await speak(chatText(reply.text || 'រួចរាល់!'), false, Boolean(reply.quick));
+  if (id === turnId) { youSaid = ''; music.resume(); updateWake(); }
 }
 
 $('form').addEventListener('submit', (event) => {
   event.preventDefault();
-  if (answering) return;
+  if (answering) {say('សូមរង់ចាំចម្លើយមុនបន្តិច។');return;}
   const message = input.value.trim();
   input.value = '';
   send(message);
@@ -370,40 +423,47 @@ async function listen() {
   stopSinging(); // talking to the pet ends the song
   music.pause(); // and holds the music while you speak
   if (listening) return voiceIO.stopRecording();
-  if (answering) return;
+  if (answering || writing) dismissTurn();
+  const id = ++turnId;
   hush();
   listening = true;
+  voiceIO.stopWake();
   window.pet.warmVoice();
   $('mic').classList.add('on');
   say(`${chatName()} កំពុងស្តាប់…`, 0);
   render();
   try {
     youSaid = '';
-    const wav = await voiceIO.record((level) => $('status').style.setProperty('--level', level));
+    const wav = await voiceIO.record((level) => { if (id === turnId) $('status').style.setProperty('--level', level); });
+    if (id !== turnId) return;
     listening = false;
     sfx.play('close');
     writing = Boolean(wav);
     render();
-    if (!wav) return say('ខ្ញុំមិនបានឮសំឡេងទេ។');
+    if (!wav) {const text='ខ្ញុំមិនបានឮសំឡេងទេ។ សូមនិយាយម្តងទៀត។';say(text);await speak(text);return;}
     say('កំពុងបម្លែងសំឡេងជាអក្សរ…', 0);
     const result = await window.pet.transcribe(wav);
+    if (id !== turnId) return;
     writing = false;
     render();
-    if (result.missing) return say('សំឡេងមិនទាន់បានកំណត់នៅលើម៉ាស៊ីននេះទេ។');
-    if (result.error) return say(`I couldn't hear that. ${result.error}`);
-    if (!result.text) return say('ខ្ញុំមិនទាន់ស្តាប់បានច្បាស់ទេ។');
+    if (result.missing) {const text='សំឡេងមិនទាន់បានកំណត់នៅលើម៉ាស៊ីននេះទេ។';say(text);await speak(text);return;}
+    if (result.error) {const text='ខ្ញុំមិនអាចស្តាប់សំឡេងបាន។ សូមសាកម្តងទៀត។';say(text);await speak(text);return;}
+    if (!result.text) {const text='ខ្ញុំមិនទាន់ស្តាប់បានច្បាស់ទេ។';say(text);await speak(text);return;}
     youSaid = result.text;
+    $('mic').classList.remove('on');
     await send(result.text);
   } catch (error) {
     console.error(error);
-    say(`I can't use the microphone. ${error.message}`);
+    if (id === turnId) {const text='មីក្រូហ្វូនមិនអាចដំណើរការ។ សូមពិនិត្យសិទ្ធិ និងចុច Mic ម្តងទៀត។';say(text);await speak(text);}
   } finally {
+    if (id !== turnId) return;
     youSaid = '';
     writing = false;
     listening = false;
     $('mic').classList.remove('on');
     music.resume();
     render();
+    updateWake();
   }
 }
 
@@ -412,9 +472,10 @@ $('mic').addEventListener('click', listen);
 const settingsGroups: Record<string,string[]> = {
   'Voice / សំឡេង':['replyIn','language','engine','voiceRate','voiceStyle','englishVoice','speakReplies','speakActions','wakeWord','testvoice','cacheVoice','voice-cache-open','voice-cache-clear'],
   'Music / ចម្រៀង':['ambient-controls','musicMoodMode','musicEvery','singEvery','singVoice'],
-  'Po / ចលនា':['skillEvery','stayPut','useModels','effect'],
-  'Daily / រំលឹក':['reminderLanguage','speakReminders','breakMinutes','waterMinutes','eyes','eyeInterval','statusMinutes','pcAlerts','brightnessAdvice','autoSleep','nightSleep','sleepStart','sleepEnd','mealReminders','hourlyChime','reminders','openday','calendar-sync','calendar-disconnect'],
-  'Tools / ជំនួយ':['autoScan','fullChat'],
+  'Po / ចលនា':['activity','walking','follow','stayPut','settings-floor','skillEvery','useModels','effect'],
+  'Daily / រំលឹក':['reminderLanguage','speakReminders','breakMinutes','waterMinutes','eyes','eyeInterval','statusMinutes','batteryReminders','battery-test','systemReminders','temperatureReminders','brightnessReminders','dayNap','nightSleep','bedtimeReminders','wakeReminders','sleepStart','sleepEnd','mealReminders','exerciseReminders','exerciseHour','testreminder','hourlyChime','reminders','openday','calendar-sync','calendar-disconnect'],
+  'Menu / រូបរាង':['uiTheme','fullChat','size','weather','weatherAmount','settings-customize'],
+  'Tools / ជំនួយ':['settings-api','advanced-tools','quiet','autoScan'],
 };
 $('voice-cache-open').addEventListener('click',async()=>say(await window.pet.voiceCacheOpen()));
 $('voice-cache-clear').addEventListener('click',async()=>say(await window.pet.voiceCacheClear()));
@@ -423,21 +484,21 @@ $('calendar-disconnect').addEventListener('click',async()=>say(await window.pet.
 const settingsForm=$('settingsform');
 let selectedSettingsGroup='Voice / សំឡេង';
 const settingsCards=[];
-const allTab=document.createElement('button');allTab.type='button';allTab.textContent='All';allTab.addEventListener('click',()=>{selectedSettingsGroup='';filterSettings();});$('settings-tabs').append(allTab);
+const allTab=document.createElement('button');allTab.type='button';allTab.textContent='ទាំងអស់';allTab.addEventListener('click',()=>{selectedSettingsGroup='';filterSettings();});$('settings-tabs').append(allTab);
 for(const [title,keys] of Object.entries(settingsGroups)){
   const card=document.createElement('section');card.className='settings-card';card.dataset.group=title;
-  const header=document.createElement('h3');header.textContent=title;card.append(header);
+  const header=document.createElement('h3');header.textContent=title.split(' / ')[1]||title;card.append(header);
   for(const key of keys){
     const field=settingsForm.querySelector(`[data-setting="${key}"]`);
     const element=field?.closest('label') || (key==='reminders'?settingsForm.querySelector('[data-reminders]'):document.getElementById(key));
     if(element)card.append(element);
   }
   settingsForm.append(card);settingsCards.push(card);
-  const button=document.createElement('button');button.type='button';button.textContent=title.split(' / ')[0];button.addEventListener('click',()=>{selectedSettingsGroup=title;filterSettings();});$('settings-tabs').append(button);
+  const button=document.createElement('button');button.type='button';button.textContent=title.split(' / ')[1]||title;button.addEventListener('click',()=>{selectedSettingsGroup=title;filterSettings();});$('settings-tabs').append(button);
 }
 function filterSettings(){
   const q=$('settings-search').value.trim().toLowerCase();
-  for(const tab of $('settings-tabs').children)tab.classList.toggle('selected',tab.textContent===(selectedSettingsGroup.split(' / ')[0]||'All'));
+  for(const tab of $('settings-tabs').children)tab.classList.toggle('selected',tab.textContent===(selectedSettingsGroup.split(' / ')[1]||'ទាំងអស់'));
   for(const card of settingsCards){let shown=0;for(const field of [...card.children].slice(1)){const match=!q||field.textContent.toLowerCase().includes(q);field.hidden=!match;shown+=Number(match);}card.hidden=!shown||Boolean(!q&&selectedSettingsGroup&&card.dataset.group!==selectedSettingsGroup);}
 }
 $('settings-search').addEventListener('input',filterSettings);
@@ -447,13 +508,16 @@ function showSettings(open) {
   if (open) { bubble.hidden = true; filterSettings(); }
 }
 window.pet.on('open-settings',(section)=>{selectedSettingsGroup=Object.keys(settingsGroups).find(k=>k.startsWith(section+' / ')) || '';showSettings(true);});
-$('options').addEventListener('click', () => showSettings(true));
-$('settingsdone').addEventListener('click', () => showSettings(false));
+$('options').addEventListener('click', () => { selectedSettingsGroup=''; showSettings(true); });
+$('settingsdone').addEventListener('click', () => { dismissTurn(); showSettings(false); });
+$('settings-api').addEventListener('click',()=>{showSettings(false);showKeyForm();});
+$('settings-customize').addEventListener('click',()=>{showSettings(false);showLook(true);});
+$('settings-floor').addEventListener('click',()=>{(window.pet as any).returnToFloor?.();});
 $('settingsform').addEventListener('submit', (event) => event.preventDefault());
 for (const field of document.querySelectorAll<any>('[data-setting]')) {
   field.addEventListener('change', () => {
     const value = field.type === 'checkbox' ? field.checked
-      : ['voiceRate', 'skillEvery', 'singEvery', 'musicEvery','breakMinutes','waterMinutes','eyeInterval','statusMinutes'].includes(field.dataset.setting) ? Number(field.value) : field.value;
+      : ['voiceRate', 'skillEvery', 'singEvery', 'musicEvery','breakMinutes','waterMinutes','eyeInterval','statusMinutes','size','weatherAmount','sleepStart','sleepEnd','exerciseHour'].includes(field.dataset.setting) ? Number(field.value) : field.value;
     window.pet.setSetting(field.dataset.setting, value);
   });
 }
@@ -470,15 +534,64 @@ function fillReminder(reminder?: any) {
   editing = reminder?.id || '';
   $('rtitle').value = reminder?.title || '';
   $('rrepeat').value = reminder?.repeat || 'once';
-  $('rearly').value = reminder?.early || 0;
+  $('rearly').value = !reminder||reminder.earlyPercent===20?'percent':String(reminder.early||0);
   if (reminder) {
     $('rdate').value = reminder.date;
     $('rtime').value = reminder.time;
   } else setWhen(new Date(Date.now() + 10 * 60000));
-  $('rsave').textContent = editing ? 'Save changes' : 'Add reminder';
+  $('rsave').textContent = editing ? 'រក្សាទុកការកែប្រែ' : 'បន្ថែមការរំលឹក';
 }
 
+let reminderOverview:any={routines:[],reminders:[]};
+let reminderOverviewBusy=false;
+let reminderListSignature='';
+function updateReminderClock(){
+ if($('reminderform').hidden)return;
+ const now=new Date();
+ $('rclock').textContent=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now);
+ const lunar=(globalThis as any).poKhmerCalendar?.(now);
+ $('rdate-label').textContent=lunar?`${lunar.solar}\n${lunar.short}`:now.toLocaleDateString('km-KH',{weekday:'short',day:'numeric',month:'short'});
+ $('rdate-label').title=lunar?.text||'';
+ const upcoming=[...reminderOverview.routines.filter(r=>r.enabled).map(r=>({title:r.title,time:r.time,at:r.at})),...reminderOverview.reminders]
+   .filter(r=>Number.isFinite(r.at)).sort((a,b)=>a.at-b.at)[0];
+ $('rnext').textContent=upcoming?`${upcoming.time} · ${upcoming.title}`:'មិនទាន់មាន';
+ const sec=upcoming?Math.max(0,Math.ceil((upcoming.at-now.getTime())/1000)):0;
+ const pct=upcoming&&typeof upcoming.startAt==='number'&&upcoming.startAt<upcoming.at?Math.max(0,Math.min(100,Math.ceil((upcoming.at-now.getTime())/(upcoming.at-upcoming.startAt)*100))):null;
+ $('rremaining').textContent=!upcoming?'':sec===0?'ដល់ម៉ោងហើយ':`នៅសល់ ${Math.floor(sec/3600)?Math.floor(sec/3600)+' ម៉ោង ':''}${Math.floor(sec%3600/60)} នាទី ${sec%60} វិនាទី${pct===null?'':' · '+pct+'%'}`;
+}
+async function refreshReminderOverview(){
+ if($('reminderform').hidden||reminderOverviewBusy)return;
+ reminderOverviewBusy=true;
+ try{
+ const overview=await (window.pet as any).reminderOverview?.();
+ if(!overview||$('reminderform').hidden)return;
+ reminderOverview=overview;
+ if(overview.health){
+  const h=overview.health,km=(n:number)=>String(n).replace(/\d/g,d=>'០១២៣៤៥៦៧៨៩'[Number(d)]);
+  $('health-water').textContent=`💧 ផឹកទឹក ${km(h.water)}/${km(h.goal)} ដង`;
+  $('health-meals').textContent='អាហារ៖ '+[['meal-breakfast','ព្រឹក'],['meal-lunch','ថ្ងៃ'],['meal-dinner','ល្ងាច']].map(([id,name])=>`${h.mealDone?.[id]?'✓':'○'} ${name}`).join(' · ');
+ }
+ const signature=JSON.stringify(overview.reminders.map(r=>[r.id,r.at,r.title]));
+ if(signature!==reminderListSignature){reminderListSignature=signature;drawReminders(overview.reminders);}
+ $('routine-rows').replaceChildren(...overview.routines.map(r=>{
+   const row=document.createElement('div');row.className='routine-row';
+   const icon=Object.assign(document.createElement('span'),{className:'routine-icon',textContent:r.icon});
+   const title=Object.assign(document.createElement('b'),{textContent:r.title});
+   const time=Object.assign(document.createElement('time'),{textContent:r.time});
+   const status=Object.assign(document.createElement('small'),{textContent:!r.enabled?'បិទ':r.done?'បានរំលឹក':'រង់ចាំ'});
+   status.className=r.done?'routine-done':'';
+   row.append(icon,title,time,status);return row;
+ }));
+ updateReminderClock();
+ }finally{reminderOverviewBusy=false;}
+}
+setInterval(updateReminderClock,1000);
+setInterval(()=>void refreshReminderOverview(),5000);
+$('routine-settings').addEventListener('click',()=>{showReminders(false);selectedSettingsGroup='Daily / រំលឹក';showSettings(true);});
+$('routine-preview').addEventListener('click',()=> (window.pet as any).testReminder?.());
+
 function drawReminders(list) {
+  $('reminder-empty').hidden=Boolean(list.length);
   $('rlist').replaceChildren(...list.map((reminder) => {
     const row = document.createElement('li');
     const about = document.createElement('div');
@@ -493,8 +606,8 @@ function drawReminders(list) {
     };
     row.append(
       about,
-      button('✏️', 'Edit', () => { fillReminder(reminder); $('rtitle').focus(); }),
-      button('🗑️', 'Delete', async () => {
+      button('✏️', 'កែសម្រួល', () => { fillReminder(reminder); $('rtitle').focus(); }),
+      button('🗑️', 'លុប', async () => {
         drawReminders(await window.pet.deleteReminder(reminder.id));
         if (editing === reminder.id) fillReminder();
       }),
@@ -512,12 +625,19 @@ async function showReminders(open, id = '') {
   showLook(false);
   bubble.hidden = true;
   $('rnote').textContent = '';
+  $('reminderform').scrollTop=0;
+  fillReminder();
   const list = await window.pet.reminders();
   drawReminders(list);
+  void refreshReminderOverview();
   fillReminder(list.find((reminder) => reminder.id === id));
-  $('rtitle').focus();
+  $('rtitle').focus({preventScroll:true});
 }
 for (const button of document.querySelectorAll<any>('[data-reminders]')) button.addEventListener('click', () => showReminders(true));
+$('toolbar-timer').addEventListener('click',()=>showReminders(true));
+for(const button of document.querySelectorAll<HTMLButtonElement>('[data-quick-timer]')){
+ button.addEventListener('click',()=>{const minutes=Number(button.dataset.quickTimer);window.pet.timer(minutes, `ការរំលឹក ${minutes} នាទី`);});
+}
 $('reminderdone').addEventListener('click', () => showReminders(false));
 for (const button of document.querySelectorAll<any>('[data-in]')) {
   button.addEventListener('click', () => {
@@ -533,12 +653,13 @@ for (const button of document.querySelectorAll<any>('[data-in]')) {
 $('reminderform').addEventListener('submit', async (event) => {
   event.preventDefault();
   const result = await window.pet.saveReminder({
-    id: editing, title: $('rtitle').value, date: $('rdate').value, time: $('rtime').value, repeat: $('rrepeat').value, early: Number($('rearly').value),
+    id: editing, title: $('rtitle').value, date: $('rdate').value, time: $('rtime').value, repeat: $('rrepeat').value, early: $('rearly').value==='percent'?0:Number($('rearly').value),earlyPercent:$('rearly').value==='percent'?20:0,
   });
-  $('rnote').textContent = result.error || `✅ Saved: ${result.saved}`;
+  $('rnote').textContent = result.error || `✅ បានរក្សាទុក៖ ${result.saved}`;
   if (result.error) return;
   sfx.play('wink');
   drawReminders(result.list);
+  void refreshReminderOverview();
   fillReminder();
 });
 window.pet.on('open-reminders', (id) => {
@@ -611,7 +732,7 @@ window.pet.on('open-day', () => {
 
 // The small chat is only icons until you choose to type.
 $('type').addEventListener('click', () => {
-  if (panel.classList.toggle('typing')) input.focus();
+  if (panel.classList.toggle('typing')) {window.pet.chatOpen(true);requestAnimationFrame(()=>input.focus());}
 });
 
 // "Hey Mochi": off unless switched on in the menu, and never while the pet is hidden.
@@ -619,41 +740,43 @@ let wakeWord = false;
 let checkingWake = false;
 let pendingWake: Uint8Array | null = null;
 let noticedTimer;
-const busyTalking = () => listening || speaking || answering || writing;
+const busyTalking = () => startupNoticeActive || listening || speaking || voicing || answering || writing;
 
 async function onClip(wav) {
-  if (busyTalking()) return;
+  if (busyTalking() || Date.now() < wakeAfter) return;
   if (checkingWake) { pendingWake = wav; return; }
   checkingWake = true;
+  const id = turnId;
   clearTimeout(noticedTimer);
   noticed = '';
   showStatus();
   try {
     const heard = await window.pet.wakeCheck(wav);
-    if (!heard || !wakeWord || listening || answering || writing) return;
+    if (id !== turnId || !heard || !wakeWord || busyTalking() || Date.now() < wakeAfter) return;
     hush(); // a pending background voice must not block the wake greeting
     music.pause();
     setChat(true);
     pendingWake = null;
     {
+      if (heard.rest && replyLanguage === 'en') { await send(heard.rest); updateWake(); return; }
       const greeting = replyLanguage === 'en' ? "Yes, I'm listening!" : 'បាទ ខ្ញុំស្តាប់។';
       say(greeting, 0);
       // A quick local spoken acknowledgment; do not record Po's own reply.
       voiceIO.stopWake();
       try {
         await speak(greeting, true, true);
-        if (!busyTalking() && wakeWord && !panel.hidden) await listen();
+        if (id === turnId && !busyTalking() && wakeWord && !panel.hidden) await listen();
       } finally { updateWake(); }
     }
   } finally {
     checkingWake = false;
     const next = pendingWake; pendingWake = null;
-    if (next && wakeWord && !busyTalking()) void onClip(next);
+    if (id === turnId && next && wakeWord && !busyTalking() && Date.now() >= wakeAfter) void onClip(next);
   }
 }
 
 function updateWake() {
-  if (wakeWord && !musicOn && !document.hidden) voiceIO.startWake(onClip).catch((error) => say(`I can't use the microphone. ${error.message}`));
+  if (wakeWord && !musicOn && !document.hidden && !busyTalking() && Date.now() >= wakeAfter) voiceIO.startWake(onClip).catch((error) => say('មីក្រូហ្វូនមិនអាចដំណើរការ។ សូមពិនិត្យសិទ្ធិមីក្រូហ្វូន។'));
   else voiceIO.stopWake();
 }
 document.addEventListener('visibilitychange', updateWake);
@@ -667,17 +790,44 @@ $('gear').addEventListener('click', () => {
 $('getkey').addEventListener('click', () => window.pet.openKeyPage($('service').value));
 for (const button of document.querySelectorAll<any>('[data-minutes]')) {
   button.addEventListener('click', () => {
-    window.pet.timer(Number(button.dataset.minutes), input.value);
-    input.value = '';
+    window.pet.timer(Number(button.dataset.minutes), $('rtitle').value.trim()||input.value);
+    $('rtitle').value='';input.value = '';
+    void refreshReminderOverview();
   });
 }
+async function updateKeyStatus() {
+  const service=$('service').value;
+  const status=$('key-status');
+  if(!status || !(window.pet as any).keyStatus)return;
+  status.textContent='កំពុងពិនិត្យ…';
+  const exists=await (window.pet as any).keyStatus(service);
+  if($('service').value===service)status.textContent=exists?'✓ API key រក្សាទុករួច':'មិនទាន់រក្សាទុក API key';
+}
+async function showCustomFields(){
+  const mode=$('service').value,custom=mode.startsWith('custom-');
+  $('custom-fields').hidden=!custom;
+  $('getkey').hidden=custom;
+  if(!custom)return;
+  const config=await (window.pet as any).customConfig?.(mode);
+  if($('service').value!==mode)return;
+  $('custom-base').value=config?.base||'';
+  $('custom-model').value=config?.model||'';
+  $('custom-enable').checked=!!config?.enabled;
+  $('custom-enable').parentElement.hidden=mode!=='custom-local';
+  $('custom-base').placeholder=mode==='custom-local'?'http://127.0.0.1:11434/v1':'https://api.example.com/v1';
+  $('custom-note').textContent=mode==='custom-local'?'OpenAI-compatible · 127.0.0.1 only. API key optional.':'Online config only · No queries are sent yet.';
+  $('key').placeholder='API key (blank keeps saved key)';
+}
+$('service').addEventListener('change',()=>{void updateKeyStatus();void showCustomFields();});
 $('keyform').addEventListener('submit', async (event) => {
   event.preventDefault();
   const key = $('key').value;
   $('key').value = '';
-  say('Checking…', 0);
-  const message = await window.pet.saveKey($('service').value, key);
+  say('កំពុងពិនិត្យ…', 0);
+  const mode=$('service').value;
+  const message = mode.startsWith('custom-')&& (window.pet as any).saveCustom ? await (window.pet as any).saveCustom(mode,$('custom-base').value,$('custom-model').value,key,$('custom-enable').checked) : await window.pet.saveKey(mode, key);
   say(message);
+  void updateKeyStatus();
   if (message.startsWith('Key ')) {
     $('keyform').hidden = true;
     panel.classList.remove('keys');
@@ -694,14 +844,11 @@ $('see').addEventListener('click', () => {
   ask(() => window.pet.look(question));
 });
 $('file').addEventListener('click', () => ask(() => window.pet.file()));
-$('task').addEventListener('click', () => {
-  if (!input.value.trim()) return say('Type a task in the box first, then press 📝.');
-  window.pet.addTask(input.value);
-  input.value = '';
-});
+$('task').addEventListener('click', () => {showSettings(false);showDay(true);});
 
 const HANDS = ['✊', '✋', '✌️'];
 $('game').addEventListener('click', () => {
+  showSettings(false);
   // A worn-out pet says so instead of starting a game.
   if ($('energy').value < 15) {
     react('yawning', 2500);
@@ -732,6 +879,14 @@ window.pet.on('partial', ({ text }) => {
 
 window.pet.on('state', (state) => {
   ({ mood, sleeping, petName, threeD } = state);
+  const waterButton=document.querySelector<HTMLButtonElement>('#actions [data-care=water]');
+  if(waterButton&&state.petWater){waterButton.title=`ផឹកទឹក ${state.petWater.count}/${state.petWater.limit}`;waterButton.setAttribute('aria-label',waterButton.title);}
+  const sleepShortcut=$('sleep-shortcut');
+  sleepShortcut.textContent=sleeping?'☀️':'🌙';
+  sleepShortcut.title=sleeping?'ភ្ញាក់':'ដេក';
+  sleepShortcut.setAttribute('aria-label',sleepShortcut.title);
+  sleepShortcut.setAttribute('aria-pressed',String(sleeping));
+  creature.dataset.sleepPose=state.sleepPose==='seated'?'seated':'normal';
   if (creature.dataset.kind !== state.kind) drawAnimal2D(state.kind);
   if(!state.threeD || !state.settings.useModels) creature.dataset.load='ready';
   Object.assign(creature.dataset, { theme: state.theme, accessory: state.accessory, food: state.food, kind: state.kind, weather: state.weather });
@@ -765,6 +920,7 @@ window.pet.on('state', (state) => {
     else field.value = value;
   }
   panel.classList.toggle('compact', !state.fullChat);
+  document.documentElement.dataset.uiTheme=state.settings.uiTheme||'auto';
   if (wakeWord !== state.wakeWord) {
     wakeWord = state.wakeWord;
     updateWake();
@@ -819,7 +975,8 @@ let replyLanguage = 'km';
 let speakActionsEnabled=true;
 let effectTimer = null;
 function express(name) {
-  const [, ms, english, khmer, effect] = FEELINGS[name];
+  const [, baseMs, english, khmer, effect] = FEELINGS[name];
+  const ms=Math.max(baseMs,manualReactionUntil-Date.now());
   // A reply that is still showing stays up.
   if (bubble.hidden) say(replyLanguage === 'en' ? english : khmer, ms);
   showEffect(effect, ms);
@@ -911,25 +1068,49 @@ function planFidget() {
 
 function fidget() {
   planFidget();
-  if (preparingWalk || reaction || sleeping || walking || answering || listening || speaking || press || !panel.hidden) return;
+  if (Date.now()<manualReactionUntil || preparingWalk || reaction || sleeping || walking || running || answering || listening || speaking || voicing || press || musicOn || ambientOn || !panel.hidden) return;
   const choices = mood === 'sleepy' || mood === 'tired' ? ['yawning','exhausted','sitting'] : mood === 'content' ? ['sitting','stretching','love','curious']
     : mood === 'sad' || mood === 'hungry' ? ['sad', 'worried', 'crying', 'confused']
       : mood === 'happy' ? ['happy','laughing','love','celebrating','curious','stretching']
       : ['wink', 'wink', 'curious', 'curious', 'curious', 'stretching', 'stretching', 'yawning', 'jumping', 'excited', 'dancing', 'spinning', 'butterfly', 'ball', 'proud', 'laughing', 'bored'];
   const fresh = choices.filter((c) => c !== lastPick);
   // Now and then it shows off one of its own skills, but never one that travels far.
-  const own = (PET_SKILLS[creature.dataset.kind] || []).filter((name) => !['running', 'fly', 'swim', 'hop'].includes(name));
+  const own = (PET_SKILLS[creature.dataset.kind] || []).filter((name) => creature.dataset.kind==='panda'?['sitting','playfeet','scratchbelly','standing','wave','dancing','jumping','spinning','nodding','shakinghead','lookingaround','climbing','waterplay'].includes(name):!['running','fly','swim','hop','sing','sprinting'].includes(name));
   const pool = ['sleepy','tired','hungry','sad','content'].includes(mood) || !own.length || Math.random() < 0.6 ? (fresh.length ? fresh : choices) : own;
   const pick = pool[Math.floor(Math.random() * pool.length)];
   lastPick = pick;
-  react(pick, TRICKS[pick]);
+  const duration=(window as any).actionDuration?.(pick)||Math.max(5500,TRICKS[pick]||6000);
+  const auto=(window.pet as any).autoGesture;
+  if(auto&&!auto(pick,duration))return;
+  react(pick,duration);
 }
 planFidget();
 
+window.pet.on('manual-action',({name,duration})=>{
+  clearTimeout(feedSpeechTimer);
+  clearTimeout(manualActionTimer);
+  clearTimeout(reactionTimer);
+  reaction=null;
+  stopSinging();
+  showEffect(null);
+  preparingWalk=walking=running=sprinting=landing=dustOff=roamingRest=false;
+  delete creature.dataset.manualAction;
+  delete creature.dataset.manualDuration;
+  manualReactionUntil=0;
+  if(name && duration>0){
+    manualReactionUntil=Date.now()+duration;
+    creature.dataset.manualAction=name;
+    creature.dataset.manualDuration=String(duration);
+    creature.dataset.manualRevision=String(Number(creature.dataset.manualRevision||0)+1);
+    manualActionTimer=setTimeout(()=>{delete creature.dataset.manualAction;delete creature.dataset.manualDuration;manualReactionUntil=0;render();},duration);
+  }
+  render();
+});
 window.pet.on('react', (what) => {
   // Petting and eating have their own names; tricks and the rest match theirs.
   if (what.startsWith('sing')) return singRequest(what);
   if (what === 'speaking') {
+    if(startupNoticeActive||speaking||voicing||listening||answering)return;
     clearTimeout(reactionTimer);reaction=null;preparingWalk=walking=running=sprinting=false;
     const words = replyLanguage==='en' ? ['Hello! I am Po. How is your day going?','I am happy to spend time with you.','Let us take a little break together.'] : ['សួស្តី! ខ្ញុំឈ្មោះ Po។ ថ្ងៃនេះអ្នកសុខសប្បាយទេ?', 'ខ្ញុំរីករាយណាស់ដែលបាននៅជាមួយអ្នក។','យើងសម្រាកបន្តិចជាមួយគ្នាទៅ។'];
     const text=words[Math.floor(Math.random()*words.length)];
@@ -938,17 +1119,25 @@ window.pet.on('react', (what) => {
   if (what !== 'pet' && !listening) sfx.play(what === 'feed' ? 'eat' : what === 'tired' ? 'yawning' : what);
   if (Object.hasOwn(FEELINGS, what)) express(what);
   if (what === 'feed') {
-    react('eating', 4400);
-    setTimeout(()=>{if(!sleeping&&!walking&&!reaction&&!speaking)react('happy',2500);},4500);
-    say(replyLanguage==='en'?'Nom nom!':'ឆ្ងាញ់ណាស់!', 2500);
-    if(speakActionsEnabled&&!voicing&&!listening)void speak(replyLanguage==='en'?'So delicious!':'ឆ្ងាញ់ណាស់!',true);
+    creature.dataset.eatPose=['sit','eat'].includes(creature.dataset.currentPose)?'sit':'stand';
+    const eatDuration=(window as any).actionDuration?.('feed')||12800;
+    react('eating', eatDuration);
+    clearTimeout(feedSpeechTimer);
+    // Wait for both full pick-up and chewing cycles. A later action cancels this timer.
+    feedSpeechTimer=setTimeout(()=>{
+      if(sleeping)return;
+      const words=replyLanguage==='en'?'So delicious!':'ឆ្ងាញ់ណាស់!';
+      react('happy',2500);
+      say(words);
+      if(speakActionsEnabled&&!speaking&&!voicing&&!listening&&!startupNoticeActive)void speak(words,true,true);
+    },eatDuration+100);
   } else if (what === 'tired') {
     react('yawning', 2500);
     say('So tired… let me rest a bit. 💤', 3500);
   } else if (what === 'play') {
     react('happy', 3000);
     say(replyLanguage==='en'?'Wheee!':'សប្បាយណាស់!', 2500);
-    if(speakActionsEnabled&&!voicing&&!listening)void speak(replyLanguage==='en'?'This is fun!':'សប្បាយណាស់!',true);
+    if(speakActionsEnabled&&!speaking&&!voicing&&!listening&&!startupNoticeActive)void speak(replyLanguage==='en'?'This is fun!':'សប្បាយណាស់!',true);
   } else if (what === 'pet') {
     // Lots of petting makes Mochi bashful.
     petted = [...petted.filter((at) => Date.now() - at < 4000), Date.now()];
@@ -981,29 +1170,161 @@ function alertButton(label: string, action?: () => void) {
 }
 
 let reminderQueue=Promise.resolve();
-window.pet.on('alert', ({ text, snooze, sound, quiet, action, reminderVoice }) => {
-  say(text, snooze ? 120000 : 30000);
-  if (snooze) {
-    bubble.appendChild(document.createElement('br'));
-    for (const minutes of [3, 5, 10]) alertButton(`+${minutes}m`, () => window.pet.timer(minutes, snooze));
-    alertButton('OK');
-  }
-  if (action === 'water') {
-    bubble.appendChild(document.createElement('br'));
-    alertButton('Drank one', () => window.pet.care('water'));
-  }
-  if (sound) voiceIO.chime();
-  react('surprised', 1200);
-  if (!quiet && reminderVoice===true) reminderQueue=reminderQueue.catch(()=>{}).then(()=>speak(text,true,true));
-  else if(!quiet && reminderVoice===undefined) void speak(text,false,true);
+// The initial greeting and local review are separate sequential utterances.
+window.pet.on('startup-notice',({phase,text,quiet})=>{
+ startupNoticeActive=true;voiceIO.stopWake();
+ reminderQueue=reminderQueue.catch(()=>{}).then(async()=>{
+   try{
+     while(listening||answering||voicing||speaking)await new Promise(resolve=>setTimeout(resolve,150));
+     say(text);
+     if(!quiet)await speak(text,true,true);
+     await new Promise(resolve=>setTimeout(resolve,BUBBLE_GRACE_MS));
+   }finally{if(phase==='review'){startupNoticeActive=false;updateWake();}(window.pet as any).startupPhaseDone?.(phase);}
+ });
 });
 
+type CareNotice={text:string;quiet?:boolean;sound?:boolean;reminderVoice?:boolean;noticeId?:number;careQuestion:{id:number;kind:string}};
+const careCard=$('care-question');
+let activeCare:CareNotice|null=null,careCardShown=0,careVoiceId=0,careClosing=false;
+let careHideTimer:ReturnType<typeof setTimeout>|undefined;
+const CARE_CARD_VISIBLE_AFTER_SPEECH=3000;
+const careQueue:CareNotice[]=[];
+function reminderFinished(id:number|undefined,displayed=true){if(id!==undefined)(window.pet as any).reminderFinished?.(id,displayed);}
+
+function showCareQuestion(notice:CareNotice){
+ const id=notice.careQuestion.id;
+ if(!(window.pet as any).careQuestionActive?.(id)){reminderFinished(notice.noticeId,false);return;}
+ if(activeCare&&activeCare.careQuestion.id!==id){
+   if(!careQueue.some(q=>q.careQuestion.id===id))careQueue.push(notice);
+   return;
+ }
+ if(!activeCare){activeCare=notice;careClosing=false;}
+ if(careClosing){reminderFinished(notice.noticeId,false);return;}
+ clearTimeout(careHideTimer);careCardShown=Date.now();
+ $('care-question-text').textContent=chatText(notice.text);
+ $('care-done').disabled=false;$('care-later').disabled=false;
+ careCard.hidden=false;
+ reminderQueue=reminderQueue.catch(()=>{}).then(async()=>{
+   while((listening||answering||voicing||speaking)&& (window.pet as any).careQuestionActive?.(id))await new Promise(resolve=>setTimeout(resolve,150));
+   if(!(window.pet as any).careQuestionActive?.(id)||activeCare?.careQuestion.id!==id||careClosing){reminderFinished(notice.noticeId);return;}
+   if(notice.sound)sfx.play('wink');
+   try{
+     if(!notice.quiet&&notice.reminderVoice===true){
+       const playing=speak(notice.text,true,true);careVoiceId=speechId;await playing;
+     }
+   } finally{
+     careVoiceId=0;
+     // The card is an unanswered question, not a permanent overlay.
+     if(activeCare?.careQuestion.id===id&&!careClosing){
+       clearTimeout(careHideTimer);
+       careHideTimer=setTimeout(()=>{
+         if(activeCare?.careQuestion.id===id&&!careClosing){
+           careCard.hidden=true;activeCare=null;careClosing=false;
+           const next=careQueue.shift();if(next)showCareQuestion(next);
+         }
+       },CARE_CARD_VISIBLE_AFTER_SPEECH);
+     }
+     (window.pet as any).careQuestionSpoken?.(id);reminderFinished(notice.noticeId);
+   }
+ });
+}
+$('care-later').addEventListener('click',()=>{
+ if(!activeCare||careClosing)return;
+ (window.pet as any).answerCareQuestion?.(activeCare.careQuestion.id,false);
+ $('care-later').disabled=true;
+});
+$('care-done').addEventListener('click',()=>{
+ if(!activeCare||careClosing)return;
+ careClosing=true;$('care-done').disabled=true;$('care-later').disabled=true;
+ (window.pet as any).answerCareQuestion?.(activeCare.careQuestion.id,true);
+});
+window.pet.on('care-question-done',({id,text,quiet})=>{
+ if(activeCare?.careQuestion.id!==id){const at=careQueue.findIndex(q=>q.careQuestion.id===id);if(at>=0){const [removed]=careQueue.splice(at,1);reminderFinished(removed.noticeId,false);}return;}
+ careClosing=true;clearTimeout(careHideTimer);
+ if(careVoiceId&&careVoiceId===speechId){hush();updateWake();}
+ if(!text){careCard.hidden=true;activeCare=null;careClosing=false;const next=careQueue.shift();if(next)showCareQuestion(next);return;}
+ // A confirmation is acknowledged once, ahead of the next queued question.
+ const acknowledgement=reminderQueue=reminderQueue.catch(()=>{}).then(async()=>{
+   while(listening||answering||voicing||speaking)await new Promise(resolve=>setTimeout(resolve,150));
+   say(text);react('happy',2200);
+   if(!quiet)await speak(text,true,true);
+ });
+ setTimeout(async()=>{
+   if(activeCare?.careQuestion.id!==id)return;
+   careCard.hidden=true;
+   await acknowledgement.catch(()=>{});
+   if(activeCare?.careQuestion.id!==id)return;
+   activeCare=null;careClosing=false;
+   const next=careQueue.shift();if(next)showCareQuestion(next);
+ },Math.max(0,3000-(Date.now()-careCardShown)));
+});
+
+let currentBatterySpeech:{token:number;speech:number;bubble:number}|null=null;
+window.pet.on('cancel-battery-warning',token=>{
+ if(currentBatterySpeech?.token!==token)return;
+ const current=currentBatterySpeech;currentBatterySpeech=null;
+ if(current.speech===speechId){hush();if(current.bubble===bubbleId)bubble.hidden=true;updateWake();}
+});
+window.pet.on('alert', ({ text, snooze, sound, quiet, action, reminderVoice, batteryToken, careQuestion, noticeId }) => {
+  if(careQuestion){showCareQuestion({text,sound,quiet,reminderVoice,careQuestion,noticeId});return;}
+  if(batteryToken){
+    reminderQueue=reminderQueue.catch(()=>{}).then(async()=>{
+      // Do not interrupt the user's recording or active chat reply. Pending
+      // requests are checked again after a charger is connected.
+      while((listening||answering||voicing||speaking)&& (window.pet as any).batteryWarningActive?.(batteryToken))await new Promise(resolve=>setTimeout(resolve,150));
+      if(!(window.pet as any).batteryWarningActive?.(batteryToken)){reminderFinished(noticeId,false);return;}
+      say(text);react('surprised',1200);if(sound)voiceIO.chime();
+      const playing=speak(text,true,true);
+      currentBatterySpeech={token:batteryToken,speech:speechId,bubble:bubbleId};
+      try{await playing;}finally{
+        if(currentBatterySpeech?.token===batteryToken)currentBatterySpeech=null;
+        (window.pet as any).batteryWarningDone?.(batteryToken);reminderFinished(noticeId);
+      }
+    });
+    return;
+  }
+  const display=()=>{
+    say(text, snooze ? 120000 : 30000);
+    if (snooze) {
+      bubble.appendChild(document.createElement('br'));
+      for (const minutes of [3, 5, 10]) alertButton(`+${minutes}m`, () => window.pet.timer(minutes, snooze));
+      alertButton('OK');
+    }
+    if (action === 'water') {
+      bubble.appendChild(document.createElement('br'));
+      alertButton('ផឹករួច', () => window.pet.care('water'));
+    }
+    if(sound)voiceIO.chime();react('surprised',1200);
+  };
+  if(noticeId!==undefined){
+    // Display and voice belong to the same queued message; don't interrupt a chat or recording.
+    reminderQueue=reminderQueue.catch(()=>{}).then(async()=>{
+      try{
+        while(listening||answering||voicing||speaking)await new Promise(resolve=>setTimeout(resolve,150));
+        display();
+        if(!quiet&&reminderVoice===true)await speak(text,true,true);
+        else await new Promise(resolve=>setTimeout(resolve,BUBBLE_GRACE_MS));
+      }finally{reminderFinished(noticeId);}
+    });
+  }else{
+    display();
+    if(!quiet&&reminderVoice===true)reminderQueue=reminderQueue.catch(()=>{}).then(()=>speak(text,true,true));
+    else if(!quiet&&reminderVoice===undefined)void speak(text,false,true);
+  }
+});
+
+
 window.pet.on('usage', (text) => {
-  $('usage').textContent = text;
+  $('usage').textContent = text.replace(/\s*·\s*/g,'  ');$('usage').title=text;
 });
 
 window.pet.on('badge', (text) => {
-  $('info').textContent = text;
+  const normalized=String(text).replace(/\u00a0/g,' ');
+  const time=normalized.match(/⏰\s*(\d+:\d{2})(?:\s*·\s*(\d+%))?/u);
+  const timer=$('toolbar-timer');timer.hidden=!time;$('toolbar-presets').hidden=Boolean(time);
+  timer.textContent=time?[time[1]+' នាទី',time[2]].filter(Boolean).join(' · '):'';
+  const rest=time?normalized.replace(time[0],'').replace(/^\s*·\s*|\s*·\s*$/g,'').trim():normalized;
+  $('info').textContent=rest;$('info').title=rest;$('metricline').classList.remove('has-countdown');
 });
 
 // Only the window can read the battery.
@@ -1014,7 +1335,8 @@ navigator.getBattery?.().then((battery) => {
   report();
 });
 
-window.pet.on('open-chat', () => setChat(true));
+window.pet.on('open-chat', (mode) => {setChat(true);if(mode==='typing'){panel.classList.add('typing');requestAnimationFrame(()=>input.focus());}});
+window.pet.on('action-ack',text=>{if(startupNoticeActive||speaking||voicing){const until=Date.now()+120000;const later=()=>{if(Date.now()>until)return;if(startupNoticeActive||speaking||voicing||listening||answering)setTimeout(later,250);else{say(text);void speak(text,true,true);}};later();return;}say(text);if(!listening&&!answering)void speak(text,true,true);});
 
 let ambientOn = false;
 let ambientMood='calm',playlistMood='calm',musicMoodMode='auto';
@@ -1029,7 +1351,7 @@ function ambientState(active:boolean) {
 function releaseAmbient(which:string) {
   const input=ambientInputs.get(which);
   if(input){ambientInputs.delete(which);input.stream.getTracks().forEach(t=>t.stop());void input.ctx.close();}
-  $('ambient-'+which).textContent=which==='mic'?'🎙 Microphone: Off':'♫ Mac audio: Off';
+  $('ambient-'+which).textContent=which==='mic'?'🎙 មីក្រូហ្វូន៖ បិទ':'♫ សំឡេងម៉ាស៊ីន៖ បិទ';
   if(!ambientInputs.size){soundFrames=silentFrames=0;ambientState(false);}
 }
 async function toggleAmbient(which:string) {
@@ -1044,8 +1366,8 @@ async function toggleAmbient(which:string) {
     ctx.createMediaStreamSource(stream).connect(analyser);
     ambientInputs.set(which,{stream,ctx,analyser,values:new Float32Array(analyser.fftSize),probe:window.musicMoodProbe(analyser)});
     stream.getAudioTracks().forEach(t=>t.addEventListener('ended',()=>releaseAmbient(which)));
-    $('ambient-'+which).textContent=which==='mic'?'🎙 Microphone: On':'♫ Mac audio: On';
-    $('ambient-status').textContent='Listening locally for sustained sound.';
+    $('ambient-'+which).textContent=which==='mic'?'🎙 មីក្រូហ្វូន៖ បើក':'♫ សំឡេងម៉ាស៊ីន៖ បើក';
+    $('ambient-status').textContent='កំពុងស្តាប់សំឡេងក្នុងម៉ាស៊ីន។';
   } catch(error){$('ambient-status').textContent=error.message; releaseAmbient(which);}
 }
 $('ambient-mic').addEventListener('click',()=>toggleAmbient('mic'));
@@ -1059,8 +1381,8 @@ setInterval(()=>{
   let level=0;let nextMood='calm';
   for(const {probe} of ambientInputs.values()){const sample=probe();if(sample.rms>level){level=sample.rms;nextMood=sample.mood;}}
   if(nextMood!==ambientMood){ambientMood=nextMood;render();}
-  $('ambient-status').textContent='Local mood estimate: '+ambientMood;
-  $('ambient-both').textContent=ambientInputs.size===2?'Disable both sources':'Enable both sources';
+  $('ambient-status').textContent='អារម្មណ៍តាមសំឡេង៖ '+({'calm':'ស្ងប់','energetic':'សកម្ម','sad':'ក្រៀមក្រំ'}[ambientMood]||'ធម្មតា');
+  $('ambient-both').textContent=ambientInputs.size===2?'បិទប្រភពទាំងពីរ':'បើកប្រភពទាំងពីរ';
   if(level>.008&&!speaking&&!listening&&!musicOn){soundFrames++;silentFrames=0;} else {silentFrames++;soundFrames=Math.max(0,soundFrames-1);}
   if(soundFrames>=6)ambientState(true);
   if(silentFrames>=20)ambientState(false);
@@ -1093,11 +1415,13 @@ window.pet.on('ask', (prompt) => send(prompt));
 let englishVoice = '';
 function listVoices() {
   const names = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.startsWith('en')).map((v) => v.name);
-  $('voices').replaceChildren(new Option('Default', ''), ...names.map((name) => new Option(name, name)));
+  $('voices').replaceChildren(new Option('លំនាំដើម', ''), ...names.map((name) => new Option(name, name)));
   $('voices').value = englishVoice;
 }
 speechSynthesis.addEventListener('voiceschanged', listVoices);
 listVoices();
+$('battery-test').addEventListener('click',()=> (window.pet as any).testBatteryWarning?.());
+$('testreminder').addEventListener('click',()=> (window.pet as any).testReminder?.());
 $('testvoice').addEventListener('click', () => speak(
   document.querySelector<any>('[data-setting="replyIn"]').value === 'en' ? 'Hello! This is how I sound.' : 'សួស្តី! នេះជាសំឡេងរបស់ខ្ញុំ។',
   true, // heard even when spoken replies are off
@@ -1121,8 +1445,17 @@ function updateClickThrough(x, y) {
   }
 }
 
+let petClickWasDrag=false,petClickBlocked=false;
+function faceUser(){
+  attentionUntil=Date.now()+3200;
+  clearTimeout(attentionTimer);attentionTimer=setTimeout(render,3220);
+  render();
+}
+window.pet.on('attention',faceUser);
 creature.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || (event.target as Element).closest('#feed-shortcut')) return;
+  petClickWasDrag=false;
+  faceUser();(window.pet as any).attend?.();
   press = { x: event.screenX, y: event.screenY, dragging: false, lastX: event.screenX, way: 0, shakes: 0 };
   creature.setPointerCapture(event.pointerId);
 });
@@ -1146,6 +1479,7 @@ window.addEventListener('pointermove', (event) => {
 function release(event) {
   if (!press) return;
   const { dragging, shakes } = press;
+  petClickWasDrag=dragging||event.type!=='pointerup';
   press = null;
   if (shakes >= 5) {
     react('dizzy', TRICKS.dizzy);
@@ -1179,10 +1513,17 @@ window.addEventListener('pointermove', (event) => {
   }
 });
 
-creature.addEventListener('dblclick', () => setChat(panel.hidden));
+creature.addEventListener('click',(event)=>{
+ if(petClickWasDrag||(event.target as Element).closest('#feed-shortcut')||event.button!==0)return;
+ const choice=(window as any).petPanelClick(!panel.hidden,event.detail,petClickBlocked);
+ petClickBlocked=choice.blocked;
+ if(choice.action==='close')closeOutside();
+ if(choice.action==='open'){setChat(true);panel.classList.add('typing');requestAnimationFrame(()=>input.focus());}
+});
 window.addEventListener('contextmenu', (event) => {
   event.preventDefault();
-  window.pet.menu();
+  const bounds=creature.getBoundingClientRect();
+  window.pet.menu({x:event.clientX,y:event.clientY,floor:bounds.bottom,right:bounds.right});
 });
 
 for (const button of document.querySelectorAll<any>('[data-care]')) {
@@ -1190,6 +1531,22 @@ for (const button of document.querySelectorAll<any>('[data-care]')) {
 }
 $('close').addEventListener('click', () => setChat(false));
 bubble.addEventListener('click', () => { if (!answering) bubble.hidden = true; });
+// Closing by an outside click hides the controls without cutting off Po's spoken
+// answer; explicit Escape/close still stops an active turn.
+function closeOutside(){
+  if(panel.hidden)return;
+  panel.hidden=true;
+  panel.classList.remove('typing','keys');
+  $('keyform').hidden=true;
+  showLook(false);showSettings(false);showReminders(false);showDay(false);
+  showStatus();
+  window.pet.chatOpen(false);
+}
+window.pet.on('close-outside',closeOutside);
+window.addEventListener('pointerdown',event=>{
+  if(!panel.hidden && event.button===0 && !(event.target as Element)?.closest?.('#panel,#bubble,#status,#care-question,#creature'))closeOutside();
+});
+// Mere focus loss is not a click, especially while the floating panel is opening.
 window.addEventListener('keydown', (event) => { if (event.key === 'Escape') setChat(false); });
 
 window.addEventListener('load', render);

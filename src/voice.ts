@@ -1,5 +1,5 @@
 // What Po says aloud and what counts as calling its name. The host runs the speech models.
-import { speakable, hasKhmer, byScript, heardWake } from './speech.js';
+import { speakable, hasKhmer, byScript, heardWake,khmerSpeechPhrases,padVoiceTail } from './speech.js';
 import { sayNumbers } from './khmer.js';
 
 export const VOICE_STYLES: Record<string, number> = { normal: 1, cute: 1.18, chipmunk: 1.35, deep: 0.82 };
@@ -38,7 +38,8 @@ export function createVoice(host: VoiceHost) {
         const parts = [];
         // Playing faster or slower changes the pitch, so it is spoken at the speed that cancels that out.
         for (const part of byScript(clean)) {
-          parts.push(part.khmer ? { audio: await host.speak(sayNumbers(part.text), rate / style, data.cacheVoice), type: 'audio/wav', rate: style } : english(part.text));
+          if(part.khmer){for(const phrase of khmerSpeechPhrases(sayNumbers(part.text)))parts.push({audio:padVoiceTail(await host.speak(phrase,rate/style,data.cacheVoice)),type:'audio/wav',rate:style});}
+          else parts.push(english(part.text));
         }
         return { parts };
       } catch (error) {

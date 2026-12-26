@@ -2,7 +2,7 @@
 // A record is {id, text, at, repeat?, early?, warned?, day?}; old daily alarms have `clock`.
 
 const REPEATS = { once: 'Once', daily: 'Every day', weekdays: 'Monday to Friday', weekly: 'Every week', monthly: 'Every month' };
-const EARLY = [0, 5, 10, 30, 60]; // minutes of warning before the time itself
+const EARLY = [0, 5, 10, 20, 30, 60]; // minutes of warning before the time itself
 const MOST = 50;
 
 const repeatOf = (r) => r.repeat || (r.clock ? 'daily' : 'once');
@@ -27,13 +27,13 @@ function after(record, now) {
 
 // Checks what the form asked for. Returns {record} or {error}.
 // date is YYYY-MM-DD (today when empty) and time is HH:MM.
-function make({ id, title, date, time, repeat = 'once', early = 0 }: { id?: string; title?: string; date?: string; time?: string; repeat?: string; early?: number }, now = Date.now()) {
+function make({ id, title, date, time, repeat = 'once', early = 0, earlyPercent = 0 }: { id?: string; title?: string; date?: string; time?: string; repeat?: string; early?: number; earlyPercent?: number }, now = Date.now()) {
   const text = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   if (!text) return { error: 'Give the reminder a title.' };
   const clock = String(time || '').match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
   if (!clock) return { error: 'Set the time.' };
   if (!Object.hasOwn(REPEATS, repeat)) return { error: 'Choose how often.' };
-  if (!EARLY.includes(Number(early))) return { error: 'Choose the early warning.' };
+  if (!EARLY.includes(Number(early)) || ![0,20].includes(Number(earlyPercent))) return { error: 'Choose the early warning.' };
   const at = new Date(now);
   if (date) {
     const day = String(date).match(/^(\d{4})-(\d\d)-(\d\d)$/);
@@ -48,7 +48,19 @@ function make({ id, title, date, time, repeat = 'once', early = 0 }: { id?: stri
     else if (!date) record.at = at.setDate(at.getDate() + 1);
     else return { error: 'That time has already passed.' };
   } else if (repeat === 'weekdays' && isWeekend(at)) record.at = after(record, now);
-  return { record };
+  return { record: {...record,earlyPercent:Number(earlyPercent),startAt:now} };
+}
+
+// Percentage warning uses the interval from creation (or the last occurrence).
+// Keep fixed-minute warnings backwards compatible.
+function remainingPercent(record:{at:number;startAt?:number|null},now:number):number|null{
+ if(typeof record.startAt!=='number'||!Number.isFinite(record.startAt)||record.startAt>=record.at)return null;
+ return Math.min(100,Math.max(0,Math.ceil((record.at-now)/(record.at-record.startAt)*100)));
+}
+function warningAt(record:any):number{
+  if(record.earlyPercent===20 && Number.isFinite(record.startAt)&&record.startAt<record.at)
+    return record.at-(record.at-record.startAt)*.20;
+  return record.early?record.at-record.early*60000:Infinity;
 }
 
 // Sorts out what is due: what to announce now, what to warn about, and what stays.
@@ -60,8 +72,8 @@ function check(list, now = Date.now()) {
     if (record.at <= now) {
       due.push(record);
       const next = after(record, now);
-      if (next) keep.push({ ...record, at: next, warned: false });
-    } else if (record.early && !record.warned && record.at - record.early * 60000 <= now) {
+      if (next) keep.push({ ...record, at: next, startAt: record.at, warned: false });
+    } else if (!record.warned && warningAt(record) <= now) {
       soon.push(record);
       keep.push({ ...record, warned: true });
     } else keep.push(record);
@@ -80,13 +92,16 @@ function view(record, now = Date.now()) {
   const repeat = repeatOf(record);
   return {
     id: record.id,
+    at: record.at,
+    startAt: Number.isFinite(record.startAt)?record.startAt:null,
     title: record.text,
     date: `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`,
     time: clock,
     repeat,
     early: record.early || 0,
-    when: [`${day} ${clock}`, repeat !== 'once' && REPEATS[repeat], record.early && `warns ${record.early} min before`].filter(Boolean).join(' · '),
+    earlyPercent:record.earlyPercent||0,
+    when: [`${day} ${clock}`, repeat !== 'once' && REPEATS[repeat], record.earlyPercent===20?'នៅសល់ ២០% រំលឹក':record.early && `warns ${record.early} min before`].filter(Boolean).join(' · '),
   };
 }
 
-export { REPEATS, EARLY, MOST, make, check, after, view, newId };
+export { REPEATS, EARLY, MOST, make, check, after, view, newId,warningAt,remainingPercent };

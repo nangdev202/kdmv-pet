@@ -598,7 +598,7 @@ function finish(kind: string, worn: string, colors: Record<string, string>) {
 
 // These pets use a model from models/ instead of the shapes above (see models/README.md).
 // It keeps its own animation and takes the theme's colours; it has no face, but wears accessories.
-type Downloaded = { anchors: Record<string, THREE.Group>; holder: THREE.Group; mixer: THREE.AnimationMixer; clips: Record<string, THREE.AnimationAction>; playing?: THREE.AnimationAction; paints: Paint[]; eyes: THREE.Object3D[]; hands: THREE.Object3D[]; mouth?: THREE.Object3D; sleepStage: string; sleepSide: boolean; fadeUntil: number; yaw: number; climbProp?: THREE.Group; dustOffDone?: boolean; head?: THREE.Object3D; headRoot?: THREE.Object3D; headLift?: number };
+type Downloaded = { anchors: Record<string, THREE.Group>; holder: THREE.Group; mixer: THREE.AnimationMixer; clips: Record<string, THREE.AnimationAction>; playing?: THREE.AnimationAction; paints: Paint[]; eyes: THREE.Object3D[]; hands: THREE.Object3D[]; mouth?: THREE.Object3D; jaw?:THREE.Object3D; jawClosed?:THREE.Quaternion; jawOpen?:THREE.Quaternion; jawLevel?:number; sleepStage: string; sleepSide: boolean; fadeUntil: number; manualRevision?:string; yaw: number; climbProp?: THREE.Group; dustOffDone?: boolean; head?: THREE.Object3D; headRoot?: THREE.Object3D; headLift?: number; headBase?:THREE.Quaternion; jawBase?:THREE.Quaternion; gaitFeet?: THREE.Object3D[]; gaitAnchor?: { foot:number; direction:number; x:number; state:string }; gaitOffset?: number; gaitRate?:number; gaitFloor?:number; gaitTravel?:{x:number;state:string;direction:number} };
 // A model's material and how it came, so that a style can be put on and taken off again.
 type Paint = { material: THREE.MeshStandardMaterial; part: string; color: THREE.Color; roughness: number; metalness: number };
 const downloaded: Record<string, Downloaded> = {};
@@ -625,7 +625,7 @@ async function loadModel(kind: string) {
     jump: jumps || still, sleep: clip(/sit\d?_idle$/i, /head_?low$/i, /sleep/i) || still,
     sad: clip(/(^|\|)sad$/i), happy: clip(/(^|\|)happy$/i), angry: clip(/(^|\|)angry$/i),
     curious: clip(/(^|\|)curious$/i), surprised: clip(/(^|\|)surprised$/i),
-    ...Object.fromEntries(['Sprint','Climb','WaterPlay','Sit','Eat','Talk','Laugh','Cry','TurnLeft','TurnRight','Love','Shy','Yawn','Stretch','Wave','Think','Spin','LieDown','WakeUp','SideSleep','SideLieDown','SideWakeUp','Dance','Sing','Nod','ShakeHead','LookAround'].map(name => [name.toLowerCase(), clip(new RegExp('^'+name+'$', 'i'))])),
+    ...Object.fromEntries(['Sprint','Climb','WaterPlay','Sit','Eat','Talk','Laugh','Cry','TurnLeft','TurnRight','Love','Shy','Yawn','Stretch','Wave','Think','Spin','LieDown','WakeUp','SideSleep','SideLieDown','SideWakeUp','Dance','Sing','Nod','ShakeHead','LookAround','PlayFeet','ScratchBelly','Dizzy'].map(name => [name.toLowerCase(), clip(new RegExp('^'+name+'$', 'i'))])),
   })) if (found) clips[state] = mixer.clipAction(found);
   if (kind === 'panda' && clips.wakeup) {
     const wake = clips.wakeup.getClip();
@@ -669,6 +669,8 @@ async function loadModel(kind: string) {
     clips['seated'+mood]=mixer.clipAction(new THREE.AnimationClip('Seated'+mood,duration,tracks));
   }
   if(clips.waterplay){clips.waterplay.setLoop(THREE.LoopOnce,1);clips.waterplay.clampWhenFinished=true;}
+  const stableClimb=kind==='panda'?clip(/^ClimbStable$/i):undefined;
+  if(stableClimb)clips.climb=mixer.clipAction(stableClimb);
   if(clips.climb){clips.climb.setLoop(THREE.LoopOnce,1);clips.climb.clampWhenFinished=true;}
   clips.idle?.play();
   mixer.update(0);
@@ -719,14 +721,46 @@ async function loadModel(kind: string) {
     }
   });
   if(kind==='panda'){const nose=model.getObjectByName('C_nose_main_050');if(nose){for(const sign of [-1,1]){const mark=mesh(new THREE.SphereGeometry(1,12,8),toon(0x100805),nose,sign*.024,-.046,-.0006);mark.scale.set(.011,.006,.002);mark.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(sign*.30,-.95,.022).normalize());}}}
+  // Standing eating uses the authored chewing, hand and head tracks with the
+  // idle standing lower body. The original seated Eat clip is kept intact.
+  if(kind==='panda'&&clips.sit&&clips.sleep){
+    const seat=clips.sit.getClip(),sleepClip=clips.sleep.getClip();
+    const tracks=seat.tracks.map(track=>{
+      const sleepy=/eye_lid|eye_0|C_jaw/i.test(track.name);
+      const match=sleepClip.tracks.find(t=>t.name===track.name);
+      return (sleepy&&match?match:track).clone();
+    });
+    clips.seatedsleep=mixer.clipAction(new THREE.AnimationClip('SeatedSleep',seat.duration,tracks));
+  }
+  if(kind==='panda'&&clips.eat&&clips.idle){
+    const eat=clips.eat.getClip(),idle=clips.idle.getClip();
+    const tracks=eat.tracks.map(track=>{
+      const upper=/spine|neck|head|jaw|lip|eye|upperarm|lowerarm|hand_/i.test(track.name);
+      return (upper?track:idle.tracks.find(t=>t.name===track.name)||track).clone();
+    });
+    clips.eatstanding=mixer.clipAction(new THREE.AnimationClip('EatStanding',eat.duration,tracks));
+  }
+  const jaw=model.getObjectByName('C_jaw_034');
+  const jawTrack=clips.talk?.getClip().tracks.find(t=>t.name.includes('C_jaw_034')&&t.name.endsWith('.quaternion'));
+  const jawIdle=clips.idle?.getClip().tracks.find(t=>t.name.includes('C_jaw_034')&&t.name.endsWith('.quaternion'));
+  const jawClosed=jawIdle?new THREE.Quaternion().fromArray(jawIdle.values,0):jaw?.quaternion.clone();
+  let jawOpen=jawClosed?.clone();
+  if(jawTrack&&jawClosed&&jawOpen)for(let i=0;i<jawTrack.values.length;i+=4){
+    const candidate=new THREE.Quaternion().fromArray(jawTrack.values,i);
+    if(jawClosed.angleTo(candidate)>jawClosed.angleTo(jawOpen))jawOpen.copy(candidate);
+  }
   const anchors = fitAnchors(holder); // before it joins the pet, so that its own space is the world's
   pet.add(holder);
   downloaded[kind] = { anchors, holder, mixer, clips, playing: clips.idle, paints,
     eyes: [model.getObjectByName('L_eye_041'), model.getObjectByName('R_eye_040')].filter(Boolean),
-    hands: [model.getObjectByName('hand_l_070'), model.getObjectByName('hand_r_0138')].filter(Boolean), mouth:model.getObjectByName('C_lip_upper_mid_026'),
-    sleepStage: 'awake', sleepSide: false, fadeUntil: 0, yaw: 0, head: model.getObjectByName('head_00'), headRoot: turned, headLift: 0 };
-  for (const a of [clips.liedown, clips.wakeup, clips.sideliedown, clips.sidewakeup, clips.spin].filter(Boolean)) {
+    hands: [model.getObjectByName('hand_l_070'), model.getObjectByName('hand_r_0138')].filter(Boolean), mouth:model.getObjectByName('C_lip_upper_mid_026'),jaw,jawClosed,jawOpen,jawLevel:0,
+    sleepStage: 'awake', sleepSide: false, fadeUntil: 0, yaw: 0, head: model.getObjectByName('head_00'), headRoot: turned, headLift: 0, gaitFeet:[model.getObjectByName('Toe_L_0206'),model.getObjectByName('Toe_R_0221')].filter(Boolean),gaitOffset:0,gaitRate:1 };
+  for (const a of [clips.liedown, clips.wakeup, clips.sideliedown, clips.sidewakeup, clips.spin, clips.playfeet, clips.scratchbelly, clips.dizzy].filter(Boolean)) {
     a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true;
+  }
+  for(const action of [clips.eat,clips.eatstanding].filter(Boolean)){
+    action.setLoop(THREE.LoopRepeat,(window as any).FEED_CYCLES||2);
+    action.clampWhenFinished=true;
   }
   mixer.addEventListener('finished', (e) => {
     const entry = downloaded[kind];
@@ -1446,7 +1480,7 @@ function animate(now) {
   for (const open of blinkers) open.scale.set(wide, wide * lids * blink, wide);
   for (const cheek of cheeks) cheek.scale.setScalar(has('shy', 'love') ? 1.45 : 1);
 
-  const chew = has('talking') ? 0.35 + 0.75 * Math.abs(wave(t, 0.5)) : has('eating') ? 0.35 + 0.7 * Math.abs(wave(t, 0.4)) : 1;
+  const chew = has('talking') ? .05+.95*(window.poSpeechMouth||0) : has('eating') ? 0.35 + 0.7 * Math.abs(wave(t, 0.4)) : 1;
   // With music playing the mouth opens as far as the song is loud.
   grinMouth.scale.y = has('grooving') ? 0.15 + 1.25 * (window.petMouth || 0) : chew;
   oMouth.scale.y = chew;
@@ -1655,22 +1689,22 @@ function animate(now) {
     s.position.set(flight.x, flight.y, 0.9);
     s.scale.set(0.5 * (0.55 + Math.abs(wave(t, 0.3)) * 0.45), 0.5, 1); // flapping
   });
-  if (!panda && has('spinning') && age < 1.3) {
+  if (!panda && has('spinning') && !has('talking') && age < 1.3) {
     pose.turn = THREE.MathUtils.smoothstep(age / 1.3, 0, 1) * Math.PI * 2;
   } else {
     if (pose.turn > Math.PI) pose.turn -= Math.PI * 2;
-    const turn = panda && (walking || running || has('standing')) && direction ? direction * 1.48 - FACING : walking || running ? direction * (running ? 0.9 : 0.6)
+    const turn = has('talking','attentive') && !asleep && !dragged ? (panda?-FACING:0) : panda && (walking || running || has('standing')) && direction ? direction * 1.12 - FACING : walking || running ? direction * (running ? 0.9 : 0.6)
       : has('curious') ? wave(age, 3) * 0.7
         : has('shy') ? 0.6
           : asleep ? 0 : look.x * 0.35;
     pose.turn = ease(pose.turn, turn, 6, dt);
   }
-  pose.nod = ease(pose.nod, asleep ? 0.12 : has('yawning') ? -0.2 : look.y * 0.12, 6, dt);
+  pose.nod = ease(pose.nod, asleep ? 0.12 : has('talking','attentive')?0:has('yawning') ? -0.2 : look.y * 0.12, 6, dt);
   body.rotation.set(pose.nod, pose.turn, 0);
   const model = downloaded[creature.dataset.kind];
   if (model?.holder.visible) {
     // Use the actual skeletal clips, rather than adding generic cartoon bounces and squashes.
-    const emotion = has('crying') ? 'cry' : has('laughing', 'giggle') ? 'laugh'
+    const emotion = has('dizzy')&&panda ? 'dizzy' : has('crying') ? 'cry' : has('laughing', 'giggle') ? 'laugh'
       : has('eating', 'snack') ? 'eat' : has('yawning','exhausted','tired') ? 'yawn' : has('stretching') ? 'stretch'
       : has('shy') ? 'shy' : has('love','hug','kiss') ? 'love' : has('wave') ? 'wave'
       : has('thinking','worried') ? 'think' : has('sing') && panda ? 'sing' : has('talking','sing') ? 'talk'
@@ -1678,9 +1712,13 @@ function animate(now) {
       : has('surprised','scared') ? 'surprised' : has('curious','confused','listening') ? 'curious'
       : has('nodding') && panda ? 'nod' : has('shakinghead') && panda ? 'shakehead' : has('lookingaround') && panda ? 'lookaround'
       : has('dancing') && panda ? 'dance' : has('happy','excited','celebrating','dancing') ? 'happy' : 'idle';
-    if (panda && asleep && model.sleepStage === 'awake') { model.sleepSide = false; model.sleepStage = 'lying'; }
-    if (panda && !asleep && (model.sleepStage === 'asleep' || model.sleepStage === 'lying')) model.sleepStage = 'waking';
-    if (panda && asleep && model.sleepStage === 'waking') model.sleepStage = 'lying';
+    const seatedSleep=panda&&asleep&&creature.dataset.sleepPose==='seated'&&Boolean(model.clips.seatedsleep);
+    if(seatedSleep){model.sleepSide=false;model.sleepStage='seated';}
+    else {
+      if (panda && asleep && ['awake','seated','waking'].includes(model.sleepStage)) { model.sleepSide = false; model.sleepStage = 'lying'; }
+      if (panda && !asleep && (model.sleepStage === 'asleep' || model.sleepStage === 'lying')) model.sleepStage = 'waking';
+      if(panda&&!asleep&&model.sleepStage==='seated')model.sleepStage='awake';
+    }
     const yawDelta = THREE.MathUtils.euclideanModulo(pose.turn-model.yaw+Math.PI,2*Math.PI)-Math.PI;
     let state = asleep ? 'sleep' : running ? (panda && has('sprinting') ? 'sprint' : 'run') : walking ? 'walk' : has('jumping','hop') ? 'jump' : emotion;
     if(panda){
@@ -1689,7 +1727,8 @@ function animate(now) {
       if(has('waterplay')&&!asleep)state='waterplay';
       const stump=model.holder.getObjectByName('Climb stump'); if(stump){stump.visible=has('climbing') && !asleep;const cap=stump.getObjectByName('Stump snow');if(cap)cap.visible=creature.dataset.weather==='snow';}
       if(has('climbing') && !asleep) state='climb';
-      if(model.sleepStage === 'lying') state=model.sleepSide?'sideliedown':'liedown';
+      if(model.sleepStage==='seated')state='seatedsleep';
+      else if(model.sleepStage === 'lying') state=model.sleepSide?'sideliedown':'liedown';
       else if(model.sleepStage === 'waking') state=model.sleepSide?'sidewakeup':'wakeup';
       else if(model.sleepStage === 'asleep') state=model.sleepSide?'sidesleep':'sleep';
       else if(has('standing')) {
@@ -1704,25 +1743,80 @@ function animate(now) {
       else if((has('sitting') && !walking && !running) || (state==='idle' && !has('standing','roam-rest') && age>14)) state='sit';
       else if(state==='idle' && Math.abs(yawDelta)>.15) state=yawDelta>0?'turnleft':'turnright';
     }
+    // A user-selected action must win over generic talking/idle poses.
+    if(panda && !asleep && !dragged && !walking && !running){
+      const explicit=creature.dataset.manualAction;
+      const chosen:Record<string,string>={sitting:'sit',playfeet:'playfeet',scratchbelly:'scratchbelly',dizzy:'dizzy',standing:state==='stand'?'stand':'idle',stretching:'stretch',thinking:'think',crying:'cry',exhausted:'yawn',hug:'love',fly:'jump',wave:'wave',climbing:'climb',waterplay:'waterplay',dancing:'dance',jumping:'jump',spinning:'spin',nodding:'nod',shakinghead:'shakehead',lookingaround:'lookaround',happy:'happy',sad:'sad',laughing:'laugh',angry:'angry',shy:'shy',surprised:'surprised',curious:'curious',love:'love',celebrating:'happy',bored:'sit',yawning:'yawn',feed:creature.dataset.eatPose==='sit'?'eat':'eatstanding',play:'happy',water:'love'};
+      if(explicit && chosen[explicit] && model.clips[chosen[explicit]])state=chosen[explicit];
+    }
+    if(panda&&state==='eat'&&creature.dataset.eatPose==='stand'&&model.clips.eatstanding)state='eatstanding';
+    creature.dataset.currentPose=state;
+    // AnimationMixer's property cache may skip writing an unchanged track.
+    // Restore raw authored pose before evaluating it, otherwise our last
+    // additive head tilt can be applied again every static/held frame.
+    if(panda){if(model.head&&model.headBase)model.head.quaternion.copy(model.headBase);if(model.jaw&&model.jawBase)model.jaw.quaternion.copy(model.jawBase);}
     const next = model.clips[state] || (emotion === 'happy' ? model.clips.jump : model.clips.idle);
+    const revision=creature.dataset.manualAction?creature.dataset.manualRevision:undefined;
+    const manualDuration=Number(creature.dataset.manualDuration||0)/1000;
+    const eating=state==='eat'||state==='eatstanding';
+    const actionRate=next&&eating&&creature.dataset.manualAction==='feed'
+      ? next.getClip().duration/(((window as any).FEED_CYCLE_MS||6300)/1000)
+      :next&&manualDuration>0&&!['walk','run','sprint','idle','sit','stand','talk','sleep'].includes(state)?THREE.MathUtils.clamp(next.getClip().duration/manualDuration,.55,1):panda&&state==='talk'?.52:1;
+    const restart=Boolean(revision&&revision!==model.manualRevision);
+    model.manualRevision=revision;
+    if(next && restart && next===model.playing && !['walk','run','sprint'].includes(state)){
+      next.reset().setEffectiveWeight(1).setEffectiveTimeScale(actionRate).play();
+    }
     if (next && next !== model.playing) {
-      next.reset().setEffectiveWeight(1).setEffectiveTimeScale(panda && state==='talk' ? .52 : 1).play();
+      next.reset().setEffectiveWeight(1).setEffectiveTimeScale(actionRate).play();
       const blend = panda ? (state.endsWith('liedown')||state.endsWith('wakeup')||state==='stand'?.12:.38) : .25;
       model.playing?.crossFadeTo(next, blend, false);
       model.playing = next;
       model.fadeUntil = t+blend;
     }
     const single = model.clips.walk === model.clips.idle;
-    model.mixer.update(dt * (single && (walking || running || has('swim','dancing')) ? 2.4 : single && asleep ? .25 : 1));
+    // The measured displacement of each authored stance, in screen points per second
+    // at normal build and 1x clip rate. Advance the gait by real desktop travel.
+    const gait = panda && ['walk','run','sprint'].includes(state);
+    const desktopMotion = (window as any).poMotion;
+    const contactSpeed = state==='walk'?21.62:state==='run'?41.26:61.82;
+    const travelSpeed = desktopMotion ? Math.abs(desktopMotion.speed)/(desktopMotion.scale||1) : state==='walk'?25:state==='run'?69:95;
+    const targetRate=gait ? THREE.MathUtils.clamp(travelSpeed/(contactSpeed*Math.max(.55,girth)),.12,1.8) : 1;
+    model.gaitRate=ease(model.gaitRate??targetRate,targetRate,18,dt);
+    if (gait && desktopMotion && model.playing) {
+      // Drive clip phase by actual travelled distance, not alternating estimates
+      // and corrective lateral jumps. Cross-fade still advances in real time.
+      const x=desktopMotion.x/(desktopMotion.scale||1);
+      const last=model.gaitTravel;
+      const delta=last && last.state===state && last.direction===direction ? Math.min(12,Math.abs(x-last.x)) : 0;
+      model.gaitTravel={x,state,direction};
+      model.playing.setEffectiveTimeScale(0);
+      model.mixer.update(dt);
+      model.playing.time=THREE.MathUtils.euclideanModulo(model.playing.time+delta/(contactSpeed*Math.max(.55,girth)),model.playing.getClip().duration);
+      model.mixer.update(0);
+    }else{
+      model.gaitTravel=undefined;
+      if(model.playing && model.playing.getEffectiveTimeScale()===0)model.playing.setEffectiveTimeScale(1);
+      model.mixer.update(dt * (single && (walking || running || has('swim','dancing')) ? 2.4 : single && asleep ? .25 : gait ? model.gaitRate : 1));
+    }
     if(panda){
-      model.yaw += yawDelta * (1 - Math.exp(-dt*4.4));
+      if(model.head)(model.headBase??=new THREE.Quaternion()).copy(model.head.quaternion);
+      if(model.jaw)(model.jawBase??=new THREE.Quaternion()).copy(model.jaw.quaternion);
+      // Replace the Talk clip's repetitive jaw motion with timed PCM energy.
+      // The authored closed/open jaw quaternions keep the motion anatomically safe.
+      if(model.jaw&&model.jawClosed&&model.jawOpen&&has('talking')&&!has('eating')&&!asleep){
+        const target=THREE.MathUtils.clamp(window.poSpeechMouth||0,0,1);
+        model.jawLevel=ease(model.jawLevel||0,target,target>(model.jawLevel||0)?14:10,dt);
+        model.jaw.quaternion.copy(model.jawClosed).slerp(model.jawOpen,model.jawLevel*.9);
+      }else model.jawLevel=0;
+      // The stump must remain fixed on the ground while Po is stepping on it.
+      if(state!=='climb'&&state!=='dizzy')model.yaw += yawDelta * (1 - Math.exp(-dt*(has('attentive')?8:4.4)));
       model.holder.rotation.set(0, model.yaw, 0);
       model.holder.scale.set(girth,tall,girth);
-      // Keep Po attentive in ordinary sitting and chat poses. The mixer supplies
-      // a fresh authored head quaternion each frame, so this additive lift never accumulates.
-      // Sleeping, feeding and genuinely sad expressions retain their original pose.
+      // Apply a single bounded lift to the restored pose. Explicit head gestures
+      // retain their authored axes and do not inherit the attention tilt.
       if (model.head && model.head.parent && model.headRoot) {
-        const targetLift = state==='sit' ? -21 : ['idle','talk','curious','happy','laugh','love','nod','shakehead','lookaround'].includes(state) ? -12 : 0;
+        const targetLift = state==='seatedsleep' ? 5 : state==='sit' ? -21 : ['idle','talk','curious','happy','laugh','love'].includes(state) ? -12 : 0;
         model.headLift = ease(model.headLift ?? 0, targetLift, 8, dt);
         if (Math.abs(model.headLift) > .01) {
           const right = new THREE.Vector3(1,0,0).applyQuaternion(model.headRoot.getWorldQuaternion(new THREE.Quaternion()));
@@ -1731,9 +1825,10 @@ function animate(now) {
         }
       }
       const previousGround = model.holder.position.y;
+      if(state!=='walk')model.gaitFloor=undefined;
       model.holder.position.y = 0;
       // Align the animated skin, not scenery, to the visible snow surface.
-      const snowy = creature.dataset.weather === 'snow';
+      const snowy = ['snow','rain','petals','leaves','fireworks','season'].includes(creature.dataset.weather);
       const airborne = ['jump','run','sprint'].includes(state);
       const propAction = ['climb','waterplay'].includes(state);
       if (snowy && !dragged && !propAction && !airborne) {
@@ -1752,13 +1847,11 @@ function animate(now) {
           }
         });
         if (found) {
-          const projected = contact.clone().project(camera).y;
-          const raised = contact.clone().add(new THREE.Vector3(0,.1,0)).project(camera).y;
-          const slope = (raised - projected) / .1;
-          // The snow is at the bottom of the screen; let paws/back sink a little into it.
-          const target = -1 + 2 * 2 / HEIGHT; // Slightly sink paws into the snow.
-          const correction = THREE.MathUtils.clamp((target - projected) / Math.max(.01,slope), -.6, .3);
-          model.holder.position.y = ease(previousGround, correction, state==='walk' ? 3.2 : 12, dt);
+          // Paws rest on the same 3D plane as their shadow; camera perspective
+          // must not pull them down towards the bottom of the window.
+          const correction=THREE.MathUtils.clamp(.018-lowest,-.18,.18);
+          if(state==='walk' && t>=model.fadeUntil)model.gaitFloor??=correction;
+          model.holder.position.y = ease(previousGround, model.gaitFloor??correction, state==='walk' ? 12 : 12, dt);
         }
       } else if (snowy && airborne && !dragged) {
         // Preserve the jump/sprint lift above the calibrated snow baseline.
@@ -1768,6 +1861,10 @@ function animate(now) {
         const box = new THREE.Box3().setFromObject(model.holder,true);
         if (Number.isFinite(box.min.y)) model.holder.position.y = THREE.MathUtils.clamp(.03-box.min.y,-.4,.4);
       }
+      // Analytic gait and displacement-driven phase keep the feet planted.
+      model.gaitAnchor=undefined;
+      model.gaitOffset=0;
+      model.holder.position.x=0;
     }else{
       model.holder.rotation.set(pose.nod + (has('talking') ? Math.sin(t * 14) * .05 : 0), pose.turn, 0);
       model.holder.scale.set(pose.sx * girth, pose.sy * tall, pose.sx * girth);
@@ -1872,7 +1969,8 @@ function animate(now) {
     const palm=model.hands[0], localGrip=new THREE.Vector3(.1086579,.0445381,-.0598857), localAxis=new THREE.Vector3(-.0744467,-.0135106,-.9971335);
     const grip=palm.localToWorld(localGrip.clone()), axis=palm.localToWorld(localGrip.clone().add(localAxis)).sub(grip), scale=axis.length();axis.normalize();
     bamboo.scale.set(.62*scale,.66*scale,.62*scale);bamboo.position.copy(grip).addScaledVector(axis,.0189*scale);bamboo.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis);
-    const u=((model.clips.eat?.time||0)/3.6)%1,bitten=u>=.37;
+    const eatAction=model.playing===model.clips.eatstanding?model.clips.eatstanding:model.clips.eat;
+    const u=Math.min(1,(eatAction?.time||0)/3.6),bitten=u>=.37;
     bambooTip.forEach(o=>o.visible=!bitten);bittenEnd.visible=bitten;
     if(bamboo.visible&&model.mouth&&u>=.37&&u<=.78){bambooCrumb.visible=true;bambooCrumb.position.copy(model.mouth.getWorldPosition(new THREE.Vector3()));bambooCrumb.position.y-=.024*scale;bambooCrumb.position.add(new THREE.Vector3(0,0,.008*scale).applyQuaternion(model.holder.quaternion));}
     shoot.position.copy(grip);shoot.quaternion.copy(bamboo.quaternion);

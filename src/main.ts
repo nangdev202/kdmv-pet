@@ -1637,7 +1637,7 @@ ipcMain.on('set-setting', (_event, key, value) => {
   save();
   sendState();
 });
-ipcMain.on('care', (_event, action) => {if(action==='wake-pet'){if(sleeping)setSleeping(false);return care('pet');}return care(action);});
+ipcMain.on('care', (_event, action) => {if(action==='sleep-toggle'){setSleeping(!sleeping);return;}if(action==='wake-pet'){if(sleeping)setSleeping(false);return care('pet');}return care(action);});
 // The live CPU and memory line, refreshed only while the chat panel is open.
 let usageTimer = null;
 let usageCpus = null;

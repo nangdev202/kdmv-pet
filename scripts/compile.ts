@@ -9,6 +9,7 @@ const run = (name, args) => {
   execFileSync(process.execPath, [main, ...args], { stdio: 'inherit' });
 };
 
+execFileSync(process.execPath,['scripts/generate-khmer-calendar.cjs'],{stdio:'inherit'});
 fs.rmSync('out', { recursive: true, force: true });
 fs.cpSync('src', 'out', { recursive: true, filter: (file) => !/\.(ts|css|swift)$/.test(file) && !file.endsWith('calendar-helper-Info.plist') });
 fs.copyFileSync('voice/local_speech_server.py','out/speech_server.py');

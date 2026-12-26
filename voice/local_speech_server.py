@@ -101,6 +101,8 @@ class Handler(BaseHTTPRequestHandler):
             print(f"speech failed: {error!r}", file=sys.stderr, flush=True)
             self.send_error(500)
             return
+        if path in ("/transcribe", "/speak"):
+            print(f"speech {path} succeeded", file=sys.stderr, flush=True)
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(reply)))

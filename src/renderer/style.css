@@ -578,3 +578,213 @@ button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke
 
 
 #settings-tabs button.selected {background:#314c67;color:#fff;box-shadow:0 1px 4px #0003}
+
+#custom-fields:not([hidden]) { display:flex; flex-direction:column; gap:6px; }
+#custom-fields label { display:flex; flex-direction:column; gap:3px; }
+#custom-fields label.check { flex-direction:row; align-items:center; }
+#custom-fields input:not([type=checkbox]) { width:100%; min-width:0; }
+#keyform {max-height:340px; overflow-y:auto;}
+
+/* Calm, readable chat controls over every desktop background. */
+:root {
+  --surface: rgb(24 28 39 / .91);
+  --ink: #f8fafc;
+  --ink-soft: #c8d1de;
+  --field: rgb(255 255 255 / .085);
+  --line: rgb(255 255 255 / .16);
+}
+:root[data-ui-theme="light"] {
+  color-scheme:light;
+  --ink:#17212d; --ink-soft:#445365; --surface:rgb(250 252 254 / .94);
+  --field:rgb(37 58 78 / .075); --line:rgb(37 58 78 / .16);
+  --accent-soft:color-mix(in srgb,var(--skin,#8fd6b1) 36%,#f7fafc);
+  --accent-hover:color-mix(in srgb,var(--skin,#8fd6b1) 52%,#f7fafc);
+  --shadow:0 5px 17px rgb(25 40 55 / .18);
+}
+@media (prefers-color-scheme:light) {
+ :root:not([data-ui-theme="dark"]) {
+  color-scheme:light;
+  --ink:#17212d; --ink-soft:#445365; --surface:rgb(250 252 254 / .94);
+  --field:rgb(37 58 78 / .075); --line:rgb(37 58 78 / .16);
+  --accent-soft:color-mix(in srgb,var(--skin,#8fd6b1) 36%,#f7fafc);
+  --accent-hover:color-mix(in srgb,var(--skin,#8fd6b1) 52%,#f7fafc);
+  --shadow:0 5px 17px rgb(25 40 55 / .18);
+ }
+}
+/* Restore the original icon-only control row. Keep the new readable palettes
+   and a slightly frosted prompt surface; do not cover or reposition the Panda. */
+#bubble { border-radius:15px; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+#panel { backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); }
+#panel.compact:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) { border-radius:99px; }
+#form button { color:var(--ink); }
+#form button[type="submit"],#form #mic.on {color:#1c2033;}
+#settingsform label, #keyform label { color:var(--ink); }
+#settings-search, #custom-fields input:not([type=checkbox]), #keyform input, #settingsform select { color:var(--ink); background:var(--field); }
+#settings-tabs button.selected { background:#355376;color:white; }
+#form #status.listening { color:#fff;background:#aa3458; }
+
+/* Keep the toolbar comfortably clear of Po's head. Native context menus
+   are independently anchored beside the character in the Tauri bridge. */
+#panel { margin-bottom:14px; transform:translateX(9px); }
+
+
+/* Calendar-like reminder dashboard: keeps the existing floating panel compact. */
+#reminder-clock { padding:13px 14px; border-radius:18px; background:linear-gradient(145deg,rgba(73,138,150,.21),rgba(127,120,198,.12)); border:1px solid rgba(140,170,180,.25); display:grid;gap:10px; }
+#reminder-clock .clock-top { display:flex;justify-content:space-between;align-items:center;gap:10px; }
+#reminder-clock small {display:block;opacity:.78;font-weight:600;font-size:11px;}
+#rclock {display:block;font:700 28px/1.25 'Kantumruy Pro',system-ui,sans-serif;letter-spacing:.015em;font-variant-numeric:tabular-nums;}
+#rdate-label {font-size:11px;text-align:right;opacity:.85;max-width:140px;white-space:pre-line;}
+.next-clock {border-top:1px solid rgba(140,170,180,.28);padding-top:8px;display:grid;gap:3px;}
+#rnext {font-size:14px;overflow-wrap:anywhere;}
+#rremaining {font-size:11.5px;opacity:.8;font-variant-numeric:tabular-nums;}
+.routine-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;}
+.routine-heading strong {font-size:12.5px;}
+.routine-heading button {padding:3px 9px;border-radius:10px;}
+#routine-rows {display:grid;gap:5px;}
+.routine-row {display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:7px 9px;border-radius:12px;background:var(--field);}
+.routine-row .routine-icon {grid-row:span 2;font-size:18px;text-align:center;}
+.routine-row b {font-size:12px;line-height:1.3;}
+.routine-row time {font-variant-numeric:tabular-nums;font-weight:700;font-size:14px;}
+.routine-row small {grid-column:2/4;font-size:10px;opacity:.76;}
+.routine-row .routine-done {color:#178b60;opacity:1;}
+#reminder-empty {font-size:11.5px;opacity:.75;text-align:center;padding:8px;}
+
+
+/* Clean double-click controls: timer shortcut on the left, main actions only. */
+#chat-controls #reminder-shortcut {background:var(--field);color:var(--ink);flex:none;}
+#chat-controls #reminder-shortcut:hover {background:var(--accent-hover);}
+#actions {gap:8px;}
+#actions button {font-size:18px;}
+#advanced-tools {display:grid;gap:6px;}
+#advanced-tools button {justify-content:flex-start;text-align:left;padding:6px 12px;}
+#reminderform #timers {margin-top:0;gap:4px;}
+#reminderform #timers button {padding:2px 4px;}
+
+
+/* The chat input reclaims the whole row area freed by the reminder button. */
+#form {width:100%;align-items:center;}
+#form #input {flex:1 1 0;min-width:0;}
+#chat-controls #reminder-shortcut svg{width:20px;height:20px;}
+#panel.compact:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) {border-radius:20px;}
+#panel.compact:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) > #actions {display:flex;gap:6px;padding-top:6px;margin-top:6px;}
+#panel.compact:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) > #actions > :not(#reminder-shortcut):not(#close){display:none;}
+
+
+/* Full-width message field above the simple row of controls. */
+#form {display:flex;flex-direction:column;gap:8px;align-items:stretch;}
+#form #input {flex:none;width:100%;box-sizing:border-box;height:44px;}
+#form #status {flex:none;width:100%;margin:0;}
+#chat-controls {width:100%;display:flex;align-items:center;gap:8px;justify-content:flex-end;}
+#chat-controls #reminder-shortcut {margin-right:auto;}
+#chat-controls button{flex:none;}
+#panel.compact:not(.typing) #chat-controls{width:auto;}
+#panel.compact:not(.typing) #chat-controls #reminder-shortcut{margin-right:0;}
+
+
+/* Clock, device percentages and Po's energy on one compact line. */
+#metricline {display:flex;align-items:center;gap:5px;max-width:100%;margin:0 0 8px;padding:4px 5px;border-radius:9px;background:var(--field);font-size:10px;line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap;}
+#po-live-clock {font-weight:700;flex:none;opacity:.95;}
+#metricline #usage, #metricline #info {margin:0;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:start;font-size:10px;line-height:1.4;}
+#metricline #usage{flex:1;min-width:0;}
+#metricline #info {flex:0 1 auto;max-width:75px;min-width:0;}
+#panel.keys #metricline {display:none;}
+
+#metricline.has-countdown #info{max-width:102px;flex:none;font-weight:700;}
+#rremaining{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+
+/* Send lives inside the top input; the three primary controls stay below. */
+#form {position:relative;}
+#form #input {padding-right:50px;}
+#form button[type="submit"] {position:absolute;right:5px;top:4px;width:36px;height:36px;min-height:36px;border-radius:11px;}
+#form:has(#input[hidden]) button[type="submit"] {display:none;}
+#chat-controls {justify-content:space-between;}
+#chat-controls #reminder-shortcut {margin-right:0;}
+#chat-controls > button:not([type="submit"]) {flex:0 0 40px;}
+
+#chat-controls #reminder-shortcut{order:1;}
+#chat-controls #mic{order:2;}
+#chat-controls #options{order:3;}
+#chat-controls #type{order:4;}
+
+
+/* The food shortcut sits beside the pet's meters. The clock returns below the chat. */
+#stats {align-items:center;gap:8px;}
+#stats label {min-width:0;}
+#feed-shortcut {flex:0 0 32px;width:32px;height:32px;min-height:32px;padding:0;font-size:19px;border-radius:10px;background:var(--field);}
+#chat-controls {justify-content:flex-start;}
+#chat-controls #reminder-shortcut{order:1;margin-right:0;}
+#po-lower-clock {order:2;flex:none;font-size:13px;font-weight:700;letter-spacing:.015em;font-variant-numeric:tabular-nums;color:var(--ink);padding:5px 8px;margin-right:auto;border-radius:9px;background:var(--field);}
+#chat-controls #mic{order:3;}
+#chat-controls #options{order:4;}
+#chat-controls #type{order:5;}
+#chat-controls #type,#chat-controls #options,#chat-controls #mic {flex:0 0 36px;width:36px;height:36px;}
+
+#chat-controls #reminder-shortcut{margin-right:auto;}
+#chat-controls #mic{order:2;}
+#chat-controls #options{order:3;}
+#chat-controls #type{order:4;}
+
+/* Keep the short speech and status text centered above Po. */
+#bubble{text-align:center;}
+#status{justify-content:center;}
+#status-text{text-align:center;}
+#stats label{text-align:center;}
+#metricline #usage{text-align:center;}
+
+/* Round primary icon buttons, with the microphone inside the upper chat field. */
+#form button,#stats #feed-shortcut,#actions button {border-radius:50%;}
+#actions{justify-content:space-between;}
+#actions button{flex:0 0 36px;width:36px;height:36px;min-height:36px;}
+#form button[type="submit"]{border-radius:50%;}
+#panel:not(.compact) #form #mic,
+#panel.compact.typing #form #mic,
+#form:has(#status) #mic {position:absolute;top:4px;right:47px;width:36px;height:36px;min-height:36px;border-radius:50%;z-index:2;}
+#panel:not(.compact) #form #input,#panel.compact.typing #form #input {padding-right:91px;}
+#form:has(#input[hidden]) #mic{right:5px;}
+#form #status {padding-right:50px;}
+#chat-controls #reminder-shortcut{margin-right:auto;}
+
+
+/* Remaining timer minutes and percentage immediately after the reminder icon. */
+#toolbar-timer{order:2;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;background:var(--field);padding:6px 9px;border-radius:999px;margin-right:auto;}
+#chat-controls:has(#toolbar-timer:not([hidden])) #reminder-shortcut{margin-right:0;}
+#chat-controls #options{order:3;}
+#chat-controls #type{order:4;}
+
+/* One clock shortcut and its countdown, followed by round food/settings icons. */
+#actions #feed-shortcut{flex:0 0 36px;width:36px;height:36px;min-height:36px;border-radius:50%;}
+#chat-controls #options{order:4;}
+#chat-controls #type{order:5;}
+#chat-controls{gap:5px;}
+#toolbar-timer{min-width:0;font-size:11px;padding:5px 6px;cursor:pointer;}
+#panel.compact:not(.typing) #chat-controls #mic{order:6;}
+
+#panel.compact:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) > #actions > #feed-shortcut{display:flex;}
+
+#panel.compact:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) > #actions > #options{display:flex;}
+
+/* Minute presets share the single clock row; the live countdown replaces them until due. */
+#toolbar-presets{order:2;display:flex;flex:1;min-width:0;align-items:center;justify-content:space-between;gap:4px;margin-right:auto;}
+#form #toolbar-presets button{width:36px;height:36px;min-height:36px;flex:0 0 36px;border-radius:50%;font-size:11px;font-weight:700;background:var(--field);color:var(--ink);}
+#form #toolbar-presets button:hover{background:var(--accent-hover);}
+#chat-controls #reminder-shortcut{margin-right:0;}
+#panel.compact:not(.typing) #form #toolbar-presets button{width:30px;height:30px;min-height:30px;flex-basis:30px;}
+
+/* Full Khmer minute labels, fitted on one line. */
+#form #toolbar-presets button{width:auto;flex:1 1 auto;min-width:0;padding:0 4px;border-radius:999px;white-space:nowrap;font-size:11px;}
+#panel.compact:not(.typing) #chat-controls:has(#toolbar-presets:not([hidden])){flex-wrap:wrap;justify-content:center;}
+#panel.compact:not(.typing) #form #toolbar-presets button{width:auto;flex:1 1 auto;padding:0 3px;border-radius:999px;}
+
+#panel.compact:not(.keys):not(.customizing):not(.settings):not(.reminding):not(.planning) > #actions > #sleep-shortcut{display:flex;}
+#actions{gap:6px;}
+
+/* A separate care question stays visible until answered, even during other notices. */
+#care-question{width:280px;max-width:94%;box-sizing:border-box;flex:none;margin-bottom:7px;padding:10px 12px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);text-align:center;}
+#care-question-text{margin:0 0 8px;font-size:13px;line-height:1.45;}
+.care-choice{display:flex;gap:8px;justify-content:center;}
+.care-choice button{flex:1;min-height:34px;border-radius:999px;font-size:12px;font-weight:700;}
+#care-done{background:var(--accent);color:#1c2033;}
+#care-later{background:var(--field);color:var(--ink);}
+#stack:has(#care-question:not([hidden])) #panel > form:not([hidden]):not(#form){max-height:270px;}
+

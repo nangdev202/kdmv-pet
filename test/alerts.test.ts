@@ -50,3 +50,21 @@ test('custom night sleep crosses midnight; daytime naps are 5 to 15 seconds',()=
   assert.equal(scheduledNight(8,8,8),false);
   assert.equal(dayRestSeconds(0),5);assert.equal(dayRestSeconds(1),15);
 });
+
+test('day and night select the appropriate sleep pose',()=>{
+ const {sleepPoseForHour}=require('../out/alerts');
+ assert.equal(sleepPoseForHour(11),'seated');
+ assert.equal(sleepPoseForHour(22),'normal');
+ assert.equal(sleepPoseForHour(5),'normal');
+ assert.equal(sleepPoseForHour(6),'seated');
+});
+test('day nap is short, only after inactivity, stops on return and has a cooldown',()=>{
+ const {createDayNapCycle}=require('../out/alerts');const nap=createDayNapCycle(()=>.5);
+ assert.equal(nap.check(0,299,true),null);
+ assert.equal(nap.check(1000,300,true),'start');
+ assert.equal(nap.check(10999,400,true),null);
+ assert.equal(nap.check(11000,400,true),'end');
+ assert.equal(nap.check(12000,400,true),null);
+ assert.equal(nap.check(191000,400,true),'start');
+ assert.equal(nap.check(192000,0,true),'end');
+});

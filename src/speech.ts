@@ -22,6 +22,41 @@ function byScript(text) {
     .filter((part) => (part.khmer ? /[\u1780-\u17B3\u17E0-\u17E90-9]/.test(part.text) : part.text));
 }
 
+// Keep every Khmer sentence, and split very long phrases on word boundaries
+// rather than allowing the local TTS server's length limit to truncate them.
+function khmerSpeechPhrases(text:string,max=180):string[]{
+  const phrases=text.match(/[^។!?]+[។!?]*|[។!?]+/gu)||[text],result:string[]=[];
+  const segmenter=new Intl.Segmenter('km',{granularity:'word'});
+  for(const phrase of phrases){
+    let current='';
+    for(const {segment} of segmenter.segment(phrase)){
+       if(current.length&&current.length+segment.length>max){if(current.trim())result.push(current.trim());current='';}
+       if(segment.length>max){for(const {segment:g} of new Intl.Segmenter('km',{granularity:'grapheme'}).segment(segment)){if(current.length+g.length>max){if(current.trim())result.push(current.trim());current='';}current+=g;}}
+       else current+=segment;
+    }
+    if(current.trim())result.push(current.trim());
+  }
+  return result;
+}
+function padVoiceTail(bytes:Uint8Array,seconds=.30):Uint8Array{
+ if(bytes.length<44)return bytes;
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ if(v.getUint32(0)!==0x52494646||v.getUint32(8)!==0x57415645)return bytes;
+ let offset=12,rate=0,align=0,pcm=false;
+ while(offset+8<=bytes.length){
+   const tag=v.getUint32(offset),size=v.getUint32(offset+4,true),start=offset+8;
+   if(size>bytes.length-start)return bytes;
+   if(tag===0x666d7420&&size>=16){pcm=v.getUint16(start,true)===1;rate=v.getUint32(start+8,true);align=v.getUint16(start+12,true);}
+   if(tag===0x64617461&&pcm&&rate>0&&align>0&&start+size===bytes.length){
+     const extra=Math.ceil(rate*seconds/align)*align,output=new Uint8Array(bytes.length+extra);
+     output.set(bytes);const out=new DataView(output.buffer);
+     out.setUint32(4,output.length-8,true);out.setUint32(offset+4,size+extra,true);return output;
+   }
+   offset=start+size+(size%2);
+ }
+ return bytes;
+}
+
 // How many letters must change to turn one word into the other.
 function distance(a, b) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -62,4 +97,4 @@ function heardWake(text, petName) {
   return null;
 }
 
-export { speakable, hasKhmer, byScript, heardWake };
+export { speakable, hasKhmer, byScript, heardWake, khmerSpeechPhrases,padVoiceTail };

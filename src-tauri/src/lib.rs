@@ -1,4 +1,9 @@
 mod speech;
+mod system_metrics;
+mod wind;
+mod credentials;
+mod custom_api;
+mod native_voice;
 use std::{fs, path::PathBuf, process::Command, sync::Arc};
 use speech::Speech;
 use tauri::{Manager, Emitter};
@@ -37,20 +42,73 @@ fn save_profile(app:tauri::AppHandle,profile:Value)->Result<(),String>{
     fs::write(&temporary,data).map_err(|e|e.to_string())?;
     fs::rename(temporary,file).map_err(|e|e.to_string())
 }
+#[tauri::command]
+async fn battery_snapshot()->Result<Value,String>{tauri::async_runtime::spawn_blocking(system_metrics::battery).await.map_err(|e|e.to_string())}
+#[tauri::command]
+async fn system_snapshot()->Result<Value,String>{
+    tauri::async_runtime::spawn_blocking(system_metrics::read).await.map_err(|e|e.to_string())
+}
+#[tauri::command]
+async fn save_api_key(app:tauri::AppHandle,service:String,key:String)->Result<(),String>{
+    let folder=app.path().app_data_dir().map_err(|e|e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move||credentials::save(&folder,&service,&key)).await.map_err(|_|"Credential storage failed".to_string())?
+}
+#[tauri::command]
+async fn api_key_status(app:tauri::AppHandle,service:String)->Result<bool,String>{
+    let folder=app.path().app_data_dir().map_err(|e|e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move||credentials::exists(&folder,&service)).await.map_err(|_|"Credential storage failed".to_string())?
+}
+#[tauri::command]
+fn validate_custom_api(mode:String,base:String,model:String)->Result<Value,String>{
+    Ok(serde_json::json!({"base":custom_api::endpoint(&mode,&base)?,"model":custom_api::validate_model(&model)?}))
+}
+#[tauri::command]
+async fn custom_local_chat(app:tauri::AppHandle,base:String,model:String,use_key:bool,message:String,language:String)->Result<String,String>{
+    let folder=app.path().app_data_dir().map_err(|e|e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move||custom_api::local(&folder,&base,&model,use_key,&message,&language)).await.map_err(|_|"Local request failed".to_string())?
+}
 // ---- window ----
 // Everything handed to the page is in screen points, as macOS itself counts them.
 
 #[derive(serde::Serialize)]
-struct Point{x:f64,y:f64}
+struct Point{x:f64,y:f64,#[serde(rename="leftDown")]left_down:bool,#[serde(rename="leftPressCount")]left_press_count:Option<u32>}
 #[derive(serde::Serialize)]
 struct Area{x:f64,y:f64,width:f64,height:f64}
 
+// Only the mouse button state, not keystrokes or screen contents: used to dismiss
+// Po's click-through panel when the user presses outside it.
+fn left_mouse_down()->bool{
+    #[cfg(target_os="macos")]
+    {
+        #[link(name="CoreGraphics",kind="framework")]
+        unsafe extern "C"{fn CGEventSourceButtonState(state:i32,button:u32)->bool;}
+        unsafe{CGEventSourceButtonState(0,0)}
+    }
+    #[cfg(target_os="windows")]
+    {
+        #[link(name="user32")]
+        unsafe extern "system"{fn GetAsyncKeyState(key:i32)->i16;}
+        unsafe{GetAsyncKeyState(1)<0}
+    }
+    #[cfg(not(any(target_os="macos",target_os="windows")))]{false}
+}
+// The aggregate counter catches a short click that occurs between two polls.
+// It contains no app, key, or mouse-event contents.
+fn left_press_count()->Option<u32>{
+    #[cfg(target_os="macos")]
+    {
+        #[link(name="CoreGraphics",kind="framework")]
+        unsafe extern "C"{fn CGEventSourceCounterForEventType(state:i32,event:u32)->u32;}
+        Some(unsafe{CGEventSourceCounterForEventType(0,1)})
+    }
+    #[cfg(not(target_os="macos"))]{None}
+}
 #[tauri::command]
-fn cursor(app:tauri::AppHandle)->Result<Point,String>{
+fn cursor(app:tauri::AppHandle,track_outside_click:Option<bool>)->Result<Point,String>{
     // The cursor is scaled by the main screen's factor, whichever screen it is on.
     let scale=app.primary_monitor().map_err(|e|e.to_string())?.ok_or("No screen")?.scale_factor();
     let at=app.cursor_position().map_err(|e|e.to_string())?;
-    Ok(Point{x:at.x/scale,y:at.y/scale})
+    Ok(Point{x:at.x/scale,y:at.y/scale,left_down:left_mouse_down(),left_press_count:if track_outside_click.unwrap_or(false){left_press_count()}else{None}})
 }
 #[tauri::command]
 fn screen_areas(app:tauri::AppHandle)->Result<Vec<Area>,String>{
@@ -109,12 +167,17 @@ async fn blocking<T:Send+'static>(speech:Voice<'_>,work:impl FnOnce(&Speech)->Re
     tauri::async_runtime::spawn_blocking(move||work(&speech)).await.map_err(|e|e.to_string())?
 }
 fn language_code(language:&str)->&'static str{match language.get(..2){Some("km")=>"km",Some("en")=>"en",_=>""}}
-fn audio_of(request:&tauri::ipc::Request<'_>)->Result<Vec<u8>,String>{
-    match request.body(){
-        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len()<=4*1024*1024=>Ok(bytes.clone()),
-        _=>Err("Expected a short recording".into()),
-    }
+fn validate_audio(audio:Vec<u8>)->Result<Vec<u8>,String>{
+    if audio.len()>4*1024*1024 || audio.len()<44 || &audio[..4]!=b"RIFF" {return Err("Expected a short WAV recording".into())}
+    Ok(audio)
 }
+#[tauri::command]
+async fn play_native_voice(window:tauri::WebviewWindow,player:tauri::State<'_,Arc<native_voice::NativeVoice>>,audio:Vec<u8>,rate:f64,token:Option<u64>)->Result<(),String>{
+    let player=player.inner().clone();
+    tauri::async_runtime::spawn_blocking(move||player.play(&audio,rate,||{let _=window.emit("po-native-voice-start",token.unwrap_or(0));})).await.map_err(|_|"Voice playback failed".to_string())?
+}
+#[tauri::command]
+fn stop_native_voice(player:tauri::State<'_,Arc<native_voice::NativeVoice>>){player.stop();}
 #[tauri::command]
 fn speech_installed(speech:Voice<'_>)->bool{speech.installed()}
 #[tauri::command]
@@ -134,16 +197,15 @@ async fn heard(speech:Voice<'_>,route:String,audio:Vec<u8>,seconds:u64)->Result<
     }).await
 }
 #[tauri::command]
-async fn speech_transcribe(speech:Voice<'_>,request:tauri::ipc::Request<'_>)->Result<String,String>{
-    let audio=audio_of(&request)?;
-    let language=request.headers().get("language").and_then(|v|v.to_str().ok()).unwrap_or("");
-    let route=format!("/transcribe?language={}",language_code(language));
+async fn speech_transcribe(speech:Voice<'_>,audio:Vec<u8>,language:String)->Result<String,String>{
+    let audio=validate_audio(audio)?;
+    let route=format!("/transcribe?language={}",language_code(&language));
     heard(speech,route,audio,120).await
 }
 #[tauri::command]
-async fn speech_wake(speech:Voice<'_>,request:tauri::ipc::Request<'_>)->Result<String,String>{
-    let audio=audio_of(&request)?;
-    heard(speech,"/wake?language=en".into(),audio,8).await
+async fn speech_wake(speech:Voice<'_>,audio:Vec<u8>)->Result<String,String>{
+    let audio=validate_audio(audio)?;
+    heard(speech,"/wake?language=en".into(),audio,30).await
 }
 #[tauri::command]
 fn voice_cache_open(speech:Voice<'_>)->Result<String,String>{
@@ -179,13 +241,26 @@ fn float_everywhere(window:&tauri::WebviewWindow)->tauri::Result<()>{
     Ok(())
 }
 
+// Read or refresh public wind data only while the weather overlay is enabled.
+#[tauri::command]
+async fn wind_snapshot(app:tauri::AppHandle)->Result<Value,String>{
+    let folder=app.path().app_data_dir().map_err(|e|e.to_string())?;
+    let reading=tauri::async_runtime::spawn_blocking(move||wind::read(&folder)).await.map_err(|e|e.to_string())?;
+    let value=reading.unwrap_or(Value::Null);
+    if let Some(window)=app.get_webview_window("weather"){let _=window.emit("po-wind",value.clone());}
+    Ok(value)
+}
 // A separate, non-interactive backdrop reuses Po's original local artwork.
 #[tauri::command]
 async fn set_weather(app:tauri::AppHandle, mode:String, amount:f64, x:f64,y:f64,width:f64,height:f64)->Result<(),String>{
     if let Some(old)=app.get_webview_window("weather"){old.close().map_err(|e|e.to_string())?;}
     if mode=="off"{return Ok(())}
     if !["snow","rain","petals","leaves","fireworks"].contains(&mode.as_str()){return Err("Unknown weather".into())}
-    let path=format!("out/renderer/weather.html?type={mode}&amount={}",amount.clamp(0.5,2.0));
+    let cached=app.path().app_data_dir().ok().and_then(|folder|wind::cached(&folder));
+    let mut path=format!("out/renderer/weather.html?type={mode}&amount={}",amount.clamp(0.5,2.0));
+    if let Some(record)=cached{
+        if let (Some(speed),Some(direction))=(record["speed"].as_f64(),record["direction"].as_f64()){path.push_str(&format!("&windSpeed={speed}&windDirection={direction}"));}
+    }
     let window=tauri::WebviewWindowBuilder::new(&app,"weather",tauri::WebviewUrl::App(path.into()))
       .title("Po background").position(x,y).inner_size(width,height)
       .decorations(false).transparent(true).resizable(false).focused(false).focusable(false)
@@ -242,10 +317,11 @@ pub fn run() {
       if keys==&chat_keys{open_chat(app)}else if keys==&hide_keys{toggle_hidden(app)}else if keys==&talk_keys{let _=app.emit("po-listen",());}
     }).build())
     .plugin(tauri_plugin_notification::init())
-    .invoke_handler(tauri::generate_handler![load_profile,save_profile,legacy_memory,local_chat,set_weather,cursor,screen_areas,move_window,resize_window,ignore_mouse,show_window,hide_toggle,quit,idle_seconds,reveal_window,notify,speech_installed,speech_warm,speech_speak,speech_transcribe,speech_wake,voice_cache_open,voice_cache_clear])
+    .invoke_handler(tauri::generate_handler![load_profile,save_profile,legacy_memory,system_snapshot,battery_snapshot,save_api_key,api_key_status,validate_custom_api,custom_local_chat,local_chat,set_weather,wind_snapshot,cursor,screen_areas,move_window,resize_window,ignore_mouse,show_window,hide_toggle,quit,idle_seconds,reveal_window,notify,play_native_voice,stop_native_voice,speech_installed,speech_warm,speech_speak,speech_transcribe,speech_wake,voice_cache_open,voice_cache_clear])
     .setup(move|app| {
       // Speech set up for the Electron app is used as it is.
       let support=app.path().data_dir()?;
+      app.manage(Arc::new(native_voice::NativeVoice::default()));
       app.manage(Arc::new(Speech::new(app.path().app_data_dir()?,["KdmvPets","kdmvpets","Po"].iter().map(|name|support.join(name)).collect())));
       // The OS releases this lock automatically when Po exits or crashes.
       // Retain the existing bundle identifier so the existing profile is preserved.

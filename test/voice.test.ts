@@ -44,3 +44,24 @@ test('only the name wakes it, and only when switched on', async () => {
 test('without the speech setup it says so', async () => {
   assert.deepStrictEqual(await setup({}, false).voice.transcribe(new Uint8Array()), { missing: true });
 });
+
+test('startup greeting speaks both complete sentences as separate Khmer clips',async()=>{
+ const {voice,spoken}=setup();
+ const {startupGreeting}=require('../out/quick-replies');
+ const text=startupGreeting(new Date(2026,11,26,14), 'km');
+ const result=await voice.speak(text,true,true);
+ assert.equal(result.parts.length,2);
+ assert.match(spoken[0][0],/ទិវាសួស្តី/);
+ assert.match(spoken[1][0],/ខ្ញុំប៉ូ ជាជំនួយការប្រចាំថ្ងៃរបស់អ្នក/);
+});
+test('long Khmer speech preserves all words and pads the PCM end',()=>{
+ const {khmerSpeechPhrases,padVoiceTail}=require('../out/speech');
+ const sentence='ខ្ញុំប៉ូ ជាជំនួយការប្រចាំថ្ងៃរបស់អ្នក! ';
+ const text=sentence.repeat(20).trim();let parts=khmerSpeechPhrases(text);
+ assert.ok(parts.every(p=>p.length<=180));assert.equal(parts.join(' '),text);
+ const b=new Uint8Array(44+3200),v=new DataView(b.buffer);
+ const ascii=(offset,str)=>[...str].forEach((c,i)=>b[offset+i]=c.charCodeAt(0));
+ ascii(0,'RIFF');v.setUint32(4,b.length-8,true);ascii(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);ascii(36,'data');v.setUint32(40,3200,true);b.fill(5,44);
+ const padded=padVoiceTail(b),w=new DataView(padded.buffer);
+ assert.equal(padded.length,b.length+9600);assert.equal(w.getUint32(40,true),12800);assert.deepEqual(padded.slice(44,b.length),b.slice(44));assert.ok(padded.slice(b.length).every(x=>x===0));
+});
