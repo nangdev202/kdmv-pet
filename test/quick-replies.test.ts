@@ -105,3 +105,11 @@ test('voice reminder accepts spoken Khmer half-hours, minutes, tomorrow and dura
  assert.deepEqual(reminderIntent('រំលឹកខ្ញុំផឹកទឹកក្នុងប្រាំនាទី'),{minutes:5,text:'ផឹកទឹក'});
  assert.equal(clockReminderIntent('សូមរំលឹកខ្ញុំនៅម៉ោងមិនដឹង'),null);
 });
+
+test('short date fragments and rest commands bypass the slow model',()=>{
+ const {quickReply,petActionIntent}=require('../out/quick-replies');
+ const c={now:new Date('2026-12-26T09:00:00Z'),language:'km',battery:null,name:'Po'};
+ assert.match(quickReply('តើថ្ងៃនេះ?',c),/ថ្ងៃសៅរ៍.*ថ្ងៃទី២៦ ខែធ្នូ ឆ្នាំ២០២៦/);
+ assert.equal(petActionIntent('សម្រាកចុះ')?.name,'sleep');
+ assert.equal(petActionIntent('អូខេ ពោលទោសសម្រាកចុះ')?.name,'sleep');
+});

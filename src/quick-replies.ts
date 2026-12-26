@@ -39,6 +39,14 @@ export function quickReply(message: string, context: Context): string | null {
     return lunar ? `${lunar.text} ត្រូវនឹង ${lunar.solar}។` : (km?'មិនទាន់អាចគណនាប្រតិទិនចន្ទគតិបានទេ។':'The Khmer lunar date is unavailable.');
   }
   const dateQuestion=khmerQuestion.replace(/[?។,៖.!]/gu,'');
+  // ASR sometimes drops the rest after "today?". Return the short factual
+  // solar date instead of waiting for a model to guess.
+  if(/^(?:ថ្ងៃនេះ|ថ្ងៃនេះហើយ|ថ្ងៃនេះជា|ថ្ងៃនេះត្រូវនឹង|នេះជាថ្ងៃ)$/u.test(dateQuestion)||/^(?:today|the date)$/i.test(s)){
+    const lunar=km?lunarToday(context.now):null;
+    const date=new Intl.DateTimeFormat(km?'km-KH':'en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(context.now);
+    return km?(lunar?`ថ្ងៃនេះ ${lunar.text.split(' ')[0]} ${lunar.solar}។`:`ថ្ងៃនេះ ${date}។`):`Today is ${date}.`;
+  }
+
   if (/^(?:what(?: is|'s) the date(?: today)?|what day is it|today's date|what month is it|what year is it)$/.test(s)||
       /^(?:ថ្ងៃខែឆ្នាំថ្ងៃនេះ|(?:ថ្ងៃនេះ|នេះ|ពេលនេះ|ឥឡូវនេះ)?(?:ត្រូវនឹង|ជា)?(?:ថ្ងៃ(?:ទី)?(?:ប៉ុន្មាន|អ្វី|អី)(?:ហើយ)?(?:ខែ(?:អ្វី|អី|ប៉ុន្មាន))?(?:ឆ្នាំ(?:អ្វី|អី|ប៉ុន្មាន))?|ថ្ងៃខែឆ្នាំ(?:អ្វី|អី|ប៉ុន្មាន)|ខែ(?:អ្វី|អី|ប៉ុន្មាន)(?:ឆ្នាំ(?:អ្វី|អី|ប៉ុន្មាន))?|ឆ្នាំ(?:អ្វី|អី|ប៉ុន្មាន))|ថ្ងៃអ្វីថ្ងៃនេះ|កាលបរិច្ឆេទថ្ងៃនេះ)$/u.test(dateQuestion)) {
     const date = new Intl.DateTimeFormat(km?'km-KH':'en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(context.now);
@@ -83,6 +91,8 @@ export function startupGreeting(now:Date,language:string):string{
 // Deliberate short commands are handled locally rather than asking a language model.
 export function petActionIntent(message:string):{name:string;khmer:string;english:string}|null {
   let text=message.trim().toLowerCase().replace(/[!?។,.]+$/g,'').trim();
+  text=text.replace(/^(?:អូខេ|okay|ok)[,។!\s]*/iu,'');
+  if(/^(?:ពោលទោស|ពូ|ប៉ូ)?សម្រាកចុះ$/u.test(text.replace(/\s+/g,'')))text='សម្រាក';
   text=text.replace(/^(?:(?:hey|hi|hello)\s+po|po|ប៉ូ|ពូ)[,។!\s]*/iu,'').replace(/^(?:សូមអ្នក|សូមឱ្យអ្នក|សូមឱ្យ|សូមធ្វើ|សូម|ជួយ|សុំ|please|can you)\s*/iu,'').trim();
   text=text.replace(/^(?:មេត្តា|សូមជួយ|ជួយ|សូម|សុំ|អ្នក)\s*/iu,'').replace(/(?:បន្តិច|ម្តង|ម្ដង|ផង|ណា)\s*$/u,'').trim();
   const actions:[RegExp,string,string,string][]=[
@@ -124,7 +134,7 @@ export function petActionIntent(message:string):{name:string;khmer:string;englis
     [/^(?:លេង|play)$/iu,'play','ប៉ូនឹងលេង។','I will play.'],
 
     [/^(?:អង្គុយដេក|អង្គុយគេង|ដេកដោយអង្គុយ|គេងដោយអង្គុយ|ដេកអង្គុយ|គេងអង្គុយ|sleep sitting|sleep sitting down)$/iu,'sleep-sitting','ប៉ូសម្រាកសិនណា។','I will rest.'],
-    [/^(?:សម្រាក|គេង|ដេក|ដេកធម្មតា|គេងធម្មតា|sleep|lie down)$/iu,'sleep','ប៉ូសម្រាកសិនណា។','I will rest.'],
+    [/^(?:សម្រាក(?:ចុះ|សិន|ទៅ)?|ទៅសម្រាក|គេង|ដេក|ដេកធម្មតា|គេងធម្មតា|sleep|lie down)$/iu,'sleep','ប៉ូសម្រាកសិនណា។','I will rest.'],
     [/^(?:ភ្ញាក់|ភ្ញាក់ឡើង|ក្រោក|ក្រោកឡើង|wake up)$/iu,'wake','ប៉ូភ្ញាក់ហើយ។','I am awake.']
   ];
   for(const [pattern,name,khmer,english] of actions)if(pattern.test(text))return {name,khmer,english};
